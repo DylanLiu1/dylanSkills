@@ -1,0 +1,261 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1440" height="1240" viewBox="0 0 1440 1240" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif">
+<title>Easy Test Agent · Agent Runner 跨语言集成架构</title>
+<desc>同一仓库抽纯执行库 runner-core，testcase-runner 原 app 与新增 agent-runner 各自依赖 core、彼此零依赖；TS 侧暴露 REST 异步 Job API，Python 侧只用一个 typed HTTP 客户端加 run_test 工具，LangGraph 子图与 RunVerdict 契约零改动；Job 状态机、三层超时与取消传播、有界并发与幂等构成运行时护栏。</desc>
+<style>
+  .bg { fill: #FFFFFF; }
+  .title { font-size: 19px; font-weight: 600; fill: #2C2C2A; }
+  .subtitle { font-size: 11.5px; fill: #6B6A64; }
+  .lane { fill: #FBFBF9; stroke: #D8D6CD; stroke-width: 1; }
+  .laneLabel { font-size: 10.5px; font-weight: 600; fill: #8A8981; letter-spacing: 1px; }
+  .laneNote { font-size: 10px; fill: #8A8981; }
+  .chipT { font-size: 9px; font-weight: 600; fill: #FFFFFF; }
+
+  .core { fill: #F7F6FE; stroke: #8E86DE; stroke-width: 1.4; }
+  .coreT { font-size: 12px; font-weight: 600; fill: #534AB7; }
+  .app { fill: #F2F7F4; stroke: #A9D2C0; stroke-width: 1.3; }
+  .appT { font-size: 12px; font-weight: 600; fill: #2E6B4F; }
+  .py { fill: #F3F0FF; stroke: #CBC7F2; stroke-width: 1.2; }
+  .pyT { font-size: 11.5px; font-weight: 600; fill: #534AB7; }
+  .ts { fill: #EEF6FC; stroke: #8FC2E4; stroke-width: 1.2; }
+  .tsT { font-size: 11.5px; font-weight: 600; fill: #2F7DBF; }
+  .s { font-size: 10px; fill: #5F5E5A; }
+  .s2 { font-size: 10px; fill: #4A6B5B; }
+  .s3 { font-size: 10px; fill: #4A6B9B; }
+
+  .zone { fill: #FFFFFF; stroke: #E2E0D8; stroke-width: 1; stroke-dasharray: 4 3; }
+  .zoneLabel { font-size: 10px; font-weight: 600; fill: #8A8981; letter-spacing: 1px; }
+  .badgeT { font-size: 9px; font-weight: 600; fill: #FFFFFF; }
+  .http { fill: none; stroke: #2F7DBF; stroke-width: 1.5; }
+  .httpD { fill: none; stroke: #2F7DBF; stroke-width: 1.4; stroke-dasharray: 5 4; }
+  .arrow { fill: none; stroke: #8A8981; stroke-width: 1.5; }
+  .arrowG { fill: none; stroke: #2E9E6B; stroke-width: 1.6; }
+  .bus { fill: none; stroke: #8A8981; stroke-width: 1.2; }
+  .term { fill: none; stroke: #8A8981; stroke-width: 1.4; stroke-dasharray: 4 3; }
+  .lblA { font-size: 10px; fill: #8A8981; }
+  .lblB { font-size: 10.5px; font-weight: 600; fill: #2F7DBF; }
+  .lblP { font-size: 10.5px; font-weight: 600; fill: #534AB7; }
+
+  .state { fill: #F0FAF4; stroke: #2E9E6B; stroke-width: 1.3; }
+  .stateBad { fill: #FDF4E6; stroke: #DCBB7A; stroke-width: 1.3; }
+  .stateEnd { fill: #F4F4F2; stroke: #8A8981; stroke-width: 1.3; }
+  .stateT { font-size: 11px; font-weight: 600; fill: #2C2C2A; }
+  .rule { fill: #FFFFFF; stroke: #D8D6CD; stroke-width: 1; }
+  .ruleT { font-size: 11.5px; font-weight: 600; fill: #2C2C2A; }
+  .ruleK { font-size: 10px; fill: #2C2C2A; }
+  .ruleV { font-size: 10px; fill: #5F5E5A; }
+  .ruleEm { font-size: 10px; font-weight: 600; fill: #534AB7; }
+  .support { fill: #F2F7F4; stroke: #A9D2C0; stroke-width: 1; }
+  .supportT { font-size: 11px; font-weight: 600; fill: #2E6B4F; }
+  .supportS { font-size: 10px; fill: #4A6B5B; }
+  .legend { font-size: 10.5px; fill: #5F5E5A; }
+  .foot { font-size: 10.5px; fill: #8A8981; }
+  .em { font-size: 11px; fill: #2C2C2A; }
+</style>
+<defs>
+  <marker id="mA" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke="#8A8981" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+  <marker id="mB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke="#2F7DBF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+  <marker id="mG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke="#2E9E6B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+</defs>
+
+<rect class="bg" width="1440" height="1240"/>
+
+<!-- 标题区 -->
+<text class="title" x="36" y="40">Easy Test Agent · Agent Runner 跨语言集成架构</text>
+<text class="subtitle" x="36" y="64">同仓库共 core、双 app 独立；TS 暴露 REST 异步 Job API，Python 只做 typed HTTP 客户端；状态 / 三层超时 / 有界并发</text>
+<rect x="846" y="20" width="106" height="26" rx="13" fill="#8E86DE"/>
+<text class="chipT" x="899" y="37" text-anchor="middle">Monorepo</text>
+<rect x="958" y="20" width="106" height="26" rx="13" fill="#2F7DBF"/>
+<text class="chipT" x="1011" y="37" text-anchor="middle">REST + Job</text>
+<rect x="1070" y="20" width="106" height="26" rx="13" fill="#6E63D6"/>
+<text class="chipT" x="1123" y="37" text-anchor="middle">Typed Client</text>
+<rect x="1182" y="20" width="106" height="26" rx="13" fill="#C79A4E"/>
+<text class="chipT" x="1235" y="37" text-anchor="middle">状态·超时·并发</text>
+<rect x="1294" y="20" width="106" height="26" rx="13" fill="#2E9E6B"/>
+<text class="chipT" x="1347" y="37" text-anchor="middle">core 复用</text>
+
+<!-- ① 同仓库包边界 -->
+<rect class="lane" x="28" y="92" width="1384" height="250" rx="12"/>
+<text class="laneLabel" x="46" y="116">① 同仓库包边界 · MONOREPO（依赖单向：app → core，app 之间零依赖）</text>
+<text class="laneNote" x="1394" y="116" text-anchor="end">core 是构建期纯库，不单独部署</text>
+
+<rect class="app" x="48" y="140" width="420" height="160" rx="9"/>
+<text class="appT" x="64" y="164">testcase-runner（原独立 app）</text>
+<line x1="64" y1="174" x2="452" y2="174" stroke="#CFE5D9" stroke-width="0.9"/>
+<text class="s2" x="64" y="194">CLI / 入口 / 参数 / 产物 / 版本号不变</text>
+<text class="s2" x="64" y="214">独立 Dockerfile、镜像、发布周期</text>
+<text class="s2" x="64" y="234">改造面：执行函数体改为 import core</text>
+<text class="s2" x="64" y="254">外层包装（参数解析 / 日志 / 退出码）留在本 app</text>
+<text class="s2" x="64" y="280">不感知 agent-runner 的存在</text>
+
+<rect class="core" x="500" y="140" width="440" height="160" rx="9"/>
+<text class="coreT" x="516" y="164">@repo/runner-core（纯执行库）</text>
+<line x1="516" y1="174" x2="924" y2="174" stroke="#DED9FA" stroke-width="0.9"/>
+<text class="s3" x="516" y="194">executeCase(input, hooks, signal): ExecuteResult</text>
+<text class="s3" x="516" y="214">onStepFailed（失败瞬间抓证据）/ onProgress</text>
+<text class="s3" x="516" y="234">AbortSignal 传导到 page.* / waitFor*</text>
+<text class="s3" x="516" y="254">禁 HTTP / CLI / process.env / 单例 / 全局状态</text>
+<text class="s3" x="516" y="280">ESLint boundary + 双消费者契约测试强制</text>
+
+<rect class="app" x="972" y="140" width="420" height="160" rx="9"/>
+<text class="appT" x="988" y="164">agent-runner（新增独立 app）</text>
+<line x1="988" y1="174" x2="1376" y2="174" stroke="#CFE5D9" stroke-width="0.9"/>
+<text class="s2" x="988" y="194">server.ts / RunService / repositories</text>
+<text class="s2" x="988" y="214">独立进程、端口、镜像、健康检查</text>
+<text class="s2" x="988" y="234">自己的浏览器池与 Redis key 前缀</text>
+<text class="s2" x="988" y="254">package.json 不含 @repo/testcase-runner</text>
+<text class="s2" x="988" y="280">runner 自主决策落在本 app 服务层</text>
+
+<path class="arrowG" d="M468 220 H500" marker-end="url(#mG)"/>
+<path class="arrowG" d="M972 220 H940" marker-end="url(#mG)"/>
+<text class="lblA" x="484" y="210" text-anchor="middle" style="font-size:9px">依赖</text>
+<text class="lblA" x="956" y="210" text-anchor="middle" style="font-size:9px">依赖</text>
+<text class="lblA" x="46" y="326">边界规则：core 变更 → 双消费者构建 + golden JSON 契约测试；core 破坏性变更走 major；原 app 入口 / 命令 / 产物 / 发布周期零影响</text>
+
+<!-- ② 跨语言调用链 -->
+<rect class="lane" x="28" y="358" width="1384" height="310" rx="12"/>
+<text class="laneLabel" x="46" y="382">② 跨语言调用链 · 唯一边界 = HTTP（Python 不 spawn node / 不 import TS / 不共享进程）</text>
+<text class="laneNote" x="1394" y="382" text-anchor="end">LangGraph 子图与 RunVerdict 契约零改动</text>
+
+<rect class="zone" x="48" y="398" width="540" height="250" rx="9"/>
+<text class="zoneLabel" x="64" y="418">PYTHON AGENT（FastAPI + LangGraph）</text>
+<rect class="py" x="64" y="430" width="508" height="62" rx="8"/>
+<rect x="76" y="440" width="92" height="17" rx="8.5" fill="#6E63D6"/>
+<text class="badgeT" x="84" y="452">子图 · 工具层</text>
+<text class="pyT" x="76" y="472">LangGraph：run_test(case_id, mode, evidence_id)</text>
+<text class="s" x="76" y="486">baseline / verify 两个调用点，一行不改</text>
+<rect class="py" x="64" y="504" width="508" height="62" rx="8"/>
+<rect x="76" y="514" width="104" height="17" rx="8.5" fill="#6E63D6"/>
+<text class="badgeT" x="84" y="526">客户端 · 服务层</text>
+<text class="pyT" x="76" y="546">RunnerClient：submit → poll → verdict</text>
+<text class="s" x="76" y="560">deadline / 退避抖动 / 有限重试 / 主动 cancel</text>
+<rect class="py" x="64" y="578" width="508" height="56" rx="8"/>
+<text class="pyT" x="76" y="600">httpx + Pydantic（RunVerdict / JobView）</text>
+<text class="s" x="76" y="618">连接池 / connect·read 超时 / X-Trace-Id / Bearer</text>
+
+<!-- HTTP 边界 -->
+<line x1="720" y1="398" x2="720" y2="648" stroke="#2F7DBF" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text class="lblB" x="720" y="418" text-anchor="middle">HTTP / JSON</text>
+<path class="http" d="M572 450 H868" marker-end="url(#mB)"/>
+<text class="lblB" x="720" y="444" text-anchor="middle">POST /v1/runs → 202 {run_id}</text>
+<path class="http" d="M572 524 H868" marker-end="url(#mB)"/>
+<text class="lblB" x="720" y="518" text-anchor="middle">GET /v1/runs/{id}（轮询至终态）</text>
+<path class="httpD" d="M572 596 H868" marker-end="url(#mB)"/>
+<text class="lblB" x="720" y="590" text-anchor="middle">POST /cancel（超时或被取消时）</text>
+<text class="lblA" x="720" y="638" text-anchor="middle">X-Trace-Id + Bearer + Idempotency-Key</text>
+
+<rect class="zone" x="852" y="398" width="540" height="250" rx="9"/>
+<text class="zoneLabel" x="868" y="418">TYPESCRIPT · AGENT-RUNNER（独立进程）</text>
+<rect class="ts" x="868" y="430" width="508" height="62" rx="8"/>
+<rect x="880" y="440" width="104" height="17" rx="8.5" fill="#2F7DBF"/>
+<text class="badgeT" x="888" y="452">控制器 · 边界</text>
+<text class="tsT" x="880" y="472">server.ts：zod 校验 / 认证 / 全局错误</text>
+<text class="s" x="880" y="486">不写业务逻辑；202 立即返回，不在请求里跑长任务</text>
+<rect class="ts" x="868" y="504" width="508" height="62" rx="8"/>
+<rect x="880" y="514" width="104" height="17" rx="8.5" fill="#2F7DBF"/>
+<text class="badgeT" x="888" y="526">服务 · 状态机</text>
+<text class="tsT" x="880" y="546">RunService：Job / 信号量 / AbortController</text>
+<text class="s" x="880" y="560">自主决策：重跑范围 / live session 复用 / 补采</text>
+<rect class="ts" x="868" y="578" width="508" height="56" rx="8"/>
+<text class="tsT" x="880" y="600">coreAdapter → core.executeCase()</text>
+<text class="s" x="880" y="618">onStepFailed → EvidencePackage（evidence_id 内容 hash）</text>
+
+<!-- ③ 状态 / 超时 / 并发 -->
+<rect class="lane" x="28" y="684" width="1384" height="280" rx="12"/>
+<text class="laneLabel" x="46" y="708">③ 运行时护栏 · JOB 状态机 / 三层超时 / 有界并发</text>
+<text class="laneNote" x="1394" y="708" text-anchor="end">Job 只承载「一次用例执行」的技术状态，24h TTL</text>
+
+<rect class="state" x="48" y="726" width="130" height="44" rx="9"/>
+<text class="stateT" x="113" y="752" text-anchor="middle">queued</text>
+<rect class="state" x="212" y="726" width="130" height="44" rx="9"/>
+<text class="stateT" x="277" y="752" text-anchor="middle">running</text>
+<rect class="state" x="376" y="726" width="150" height="44" rx="9"/>
+<text class="stateT" x="451" y="752" text-anchor="middle">succeeded</text>
+<rect class="stateBad" x="560" y="726" width="150" height="44" rx="9"/>
+<text class="stateT" x="635" y="752" text-anchor="middle">timed_out</text>
+<rect class="stateEnd" x="744" y="726" width="150" height="44" rx="9"/>
+<text class="stateT" x="819" y="752" text-anchor="middle">canceled</text>
+<rect class="stateBad" x="928" y="726" width="150" height="44" rx="9"/>
+<text class="stateT" x="1003" y="752" text-anchor="middle">failed</text>
+<path class="arrowG" d="M178 748 H212" marker-end="url(#mG)"/>
+<path class="arrowG" d="M342 748 H376" marker-end="url(#mG)"/>
+<path class="term" d="M277 770 V780 H1003"/>
+<path class="term" d="M635 780 V770" marker-end="url(#mA)"/>
+<path class="term" d="M819 780 V770" marker-end="url(#mA)"/>
+<path class="term" d="M1003 780 V770" marker-end="url(#mA)"/>
+<text class="lblA" x="1098" y="744">单向迁移 + Redis CAS；GET 返回 progress / next_poll_ms</text>
+<text class="lblA" x="1098" y="762">终态 succeeded 内联 verdict；其余 → is_invalid=True</text>
+
+<rect class="rule" x="48" y="790" width="440" height="156" rx="9"/>
+<text class="ruleT" x="64" y="814">三层超时（③180 &lt; ②210 &lt; ①240，单位秒）</text>
+<line x1="64" y1="824" x2="472" y2="824" stroke="#E8E6DF" stroke-width="1"/>
+<text class="ruleK" x="64" y="844">③ TS AbortController 硬超时 180s</text>
+<text class="ruleV" x="64" y="862">abort 传导 core → browserContext.close()</text>
+<text class="ruleK" x="64" y="884">② RunnerClient deadline 210s</text>
+<text class="ruleV" x="64" y="902">主动 cancel + 返回 is_invalid=True</text>
+<text class="ruleEm" x="64" y="926">① ToolRegistry.wait_for 240s 仅兜底</text>
+<text class="ruleV" x="64" y="940">取消传播：Python → /cancel → signal → close()</text>
+
+<rect class="rule" x="500" y="790" width="440" height="156" rx="9"/>
+<text class="ruleT" x="516" y="814">有界并发与排队</text>
+<line x1="516" y1="824" x2="924" y2="824" stroke="#E8E6DF" stroke-width="1"/>
+<text class="ruleK" x="516" y="844">Semaphore(4) / MAX_QUEUED(32)</text>
+<text class="ruleV" x="516" y="862">超出 → 429 QUEUE_FULL + Retry-After</text>
+<text class="ruleK" x="516" y="884">排队超时 30s → QUEUE_TIMEOUT</text>
+<text class="ruleV" x="516" y="902">每 run 独立 browserContext，finally 必关</text>
+<text class="ruleEm" x="516" y="926">Case Loop 串行 → 常态并发恒为 1</text>
+<text class="ruleV" x="516" y="940">并发护栏是防御性的，不在主路径上</text>
+
+<rect class="rule" x="952" y="790" width="440" height="156" rx="9"/>
+<text class="ruleT" x="968" y="814">幂等与状态归属</text>
+<line x1="968" y1="824" x2="1376" y2="824" stroke="#E8E6DF" stroke-width="1"/>
+<text class="ruleK" x="968" y="844">Idempotency-Key = sha256(case, mode, ...)</text>
+<text class="ruleV" x="968" y="862">重试返回同一 run_id，不重复执行</text>
+<text class="ruleK" x="968" y="884">Redis Job Hash + 幂等索引，TTL 24h</text>
+<text class="ruleV" x="968" y="902">证据包按内容 hash 存对象存储，Job 只存引用</text>
+<text class="ruleK" x="968" y="926">live_session_id 带 instance_id</text>
+<text class="ruleV" x="968" y="940">跨实例 → 409 降级，不共享浏览器句柄</text>
+
+<!-- ④ 关键约定 -->
+<rect class="lane" x="28" y="980" width="1384" height="140" rx="12"/>
+<text class="laneLabel" x="46" y="1004">④ 关键约定（契约 / 错误 / 观测 / 调用简单）</text>
+<rect class="support" x="48" y="1018" width="320" height="84" rx="8"/>
+<text class="supportT" x="62" y="1040">契约单一真源</text>
+<text class="supportS" x="62" y="1060">contracts/*.schema.json + openapi.yaml</text>
+<text class="supportS" x="62" y="1080">zod ↔ Pydantic golden JSON 契约测试</text>
+<rect class="support" x="384" y="1018" width="320" height="84" rx="8"/>
+<text class="supportT" x="398" y="1040">错误严格区分</text>
+<text class="supportS" x="398" y="1060">用例失败 = passed:False（有效证据）</text>
+<text class="supportS" x="398" y="1080">执行器挂 = is_invalid:True（本轮无效）</text>
+<rect class="support" x="720" y="1018" width="320" height="84" rx="8"/>
+<text class="supportT" x="734" y="1040">trace 与观测</text>
+<text class="supportS" x="734" y="1060">X-Trace-Id 贯穿 → run_id → evidence_id</text>
+<text class="supportS" x="734" y="1080">结构化 JSON 日志 + 队列/超时率指标</text>
+<rect class="support" x="1056" y="1018" width="336" height="84" rx="8"/>
+<text class="supportT" x="1070" y="1040">Python 侧调用简单</text>
+<text class="supportS" x="1070" y="1060">只加 RunnerClient + run_test 工具注册</text>
+<text class="supportS" x="1070" y="1080">不装 node / 不加 npm 脚本 / 不改子图</text>
+
+<!-- 页脚 -->
+<line x1="28" y1="1140" x2="1412" y2="1140" stroke="#E8E6DF" stroke-width="1"/>
+<text class="laneLabel" x="28" y="1164">图例</text>
+<line x1="76" y1="1160" x2="102" y2="1160" stroke="#8E86DE" stroke-width="1.8"/>
+<text class="legend" x="110" y="1164">共用 core / 依赖方向</text>
+<line x1="280" y1="1160" x2="306" y2="1160" stroke="#2F7DBF" stroke-width="1.8" stroke-dasharray="5 4"/>
+<text class="legend" x="314" y="1164">HTTP 边界（submit / poll / cancel）</text>
+<line x1="564" y1="1160" x2="590" y2="1160" stroke="#6E63D6" stroke-width="1.8"/>
+<text class="legend" x="598" y="1164">Python 侧组件</text>
+<line x1="716" y1="1160" x2="742" y2="1160" stroke="#2F7DBF" stroke-width="1.8"/>
+<text class="legend" x="750" y="1164">TS 侧组件</text>
+<line x1="856" y1="1160" x2="882" y2="1160" stroke="#2E9E6B" stroke-width="1.8"/>
+<text class="legend" x="890" y="1164">状态迁移 / 通过</text>
+<line x1="1010" y1="1160" x2="1036" y2="1160" stroke="#8A8981" stroke-width="1.8" stroke-dasharray="4 3"/>
+<text class="legend" x="1044" y="1164">终止 / 取消 / 回滚</text>
+<text class="em" x="28" y="1190">分层：控制器（server.ts / run_test）→ 服务（RunService / RunnerClient）→ 仓储与执行适配（JobStore / EvidenceStore / coreAdapter / core）；异步复杂度全部封在客户端里</text>
+<text class="foot" x="28" y="1208">相关：docs/agent-runner-design.md · docs/testcase-auto-repair-agent-design.md · docs/main-agent-design.md §12 · docs/fail-case-repair-design.md</text>
+</svg>

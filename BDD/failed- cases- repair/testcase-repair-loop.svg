@@ -1,0 +1,337 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1440" height="1420" viewBox="0 0 1440 1420" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif">
+<title>Easy Test Agent · Repair 子 Agent（两层循环：Case Loop + Reflection）架构</title>
+<desc>main agent 用 Routing 命中 repair 意图；外层 Case Loop 是确定性顺序循环，把查询到的失败 case 逐个交给同一个 repair 子 agent，每次独立 thread_id 并汇总 RepairReport；内层是 Reflection / Evaluator-Optimizer 带环图，内嵌的 runner agent 作为 Evaluator 在 baseline 与 verify 两处被调用，apply_fix 后必须再次验证；HITL 按规则触发；should_continue 只基于 verdict_after 与 verdict_before 对比判定。无编排器、无并发聚合。</desc>
+<style>
+  .bg { fill: #FFFFFF; }
+  .title { font-size: 19px; font-weight: 600; fill: #2C2C2A; }
+  .subtitle { font-size: 11.5px; fill: #6B6A64; }
+  .lane { fill: #FBFBF9; stroke: #D8D6CD; stroke-width: 1; }
+  .laneLabel { font-size: 10.5px; font-weight: 600; fill: #8A8981; letter-spacing: 1px; }
+  .laneNote { font-size: 10px; fill: #8A8981; }
+  .chipT { font-size: 9px; font-weight: 600; fill: #FFFFFF; }
+
+  .entry { fill: #FFFFFF; stroke: #D8D6CD; stroke-width: 1; }
+  .entryT { font-size: 11.5px; font-weight: 600; fill: #2C2C2A; }
+  .entryS { font-size: 10px; fill: #5F5E5A; }
+  .mini { fill: #F7F6FE; stroke: #CBC7F2; stroke-width: 1; }
+  .miniT { font-size: 11px; font-weight: 600; fill: #534AB7; }
+  .miniS { font-size: 10px; fill: #5F5E5A; }
+  .batch { fill: #F2F7F4; stroke: #A9D2C0; stroke-width: 1; }
+  .batchT { font-size: 12px; font-weight: 600; fill: #2E6B4F; }
+  .batchS { font-size: 10px; fill: #4A6B5B; }
+
+  .nTool { fill: #EEF6FC; stroke: #2F7DBF; stroke-width: 1.3; }
+  .nLLM  { fill: #F3F0FF; stroke: #6E63D6; stroke-width: 1.3; }
+  .nGate { fill: #FDF4E6; stroke: #DCBB7A; stroke-width: 1.3; }
+  .nCode { fill: #F7F6FE; stroke: #8E86DE; stroke-width: 1.3; }
+  .nCond { fill: #F0FAF4; stroke: #2E9E6B; stroke-width: 1.3; }
+  .nEnd  { fill: #F4F4F2; stroke: #8A8981; stroke-width: 1.3; }
+  .badgeT { font-size: 9px; font-weight: 600; fill: #FFFFFF; }
+  .nt { font-size: 13px; font-weight: 600; fill: #2C2C2A; }
+  .ns { font-size: 10.5px; fill: #5F5E5A; }
+
+  .rule { fill: #FFFFFF; stroke: #D8D6CD; stroke-width: 1; }
+  .ruleT { font-size: 12px; font-weight: 600; fill: #2C2C2A; }
+  .ruleKey { font-size: 10px; fill: #2C2C2A; }
+  .ruleVal { font-size: 10px; fill: #5F5E5A; }
+  .ruleEm { font-size: 10.5px; font-weight: 600; fill: #534AB7; }
+  .ruleFoot { font-size: 9.5px; fill: #8A8981; }
+  .rowOdd { fill: #FAFAF7; }
+
+  .support { fill: #F2F7F4; stroke: #A9D2C0; stroke-width: 1; }
+  .supportT { font-size: 11px; font-weight: 600; fill: #2E6B4F; }
+  .supportS { font-size: 10px; fill: #4A6B5B; }
+
+  .arrow  { fill: none; stroke: #8A8981; stroke-width: 1.5; }
+  .arrowB { fill: none; stroke: #2F7DBF; stroke-width: 1.5; }
+  .arrowG { fill: none; stroke: #2E9E6B; stroke-width: 1.7; }
+  .loop   { fill: none; stroke: #6E63D6; stroke-width: 1.9; stroke-dasharray: 6 4; animation: flow 1.6s linear infinite; }
+  .bus    { fill: none; stroke: #8A8981; stroke-width: 1.2; }
+  .term   { fill: none; stroke: #8A8981; stroke-width: 1.4; stroke-dasharray: 4 3; }
+  .lblP { font-size: 10.5px; font-weight: 600; fill: #534AB7; }
+  .lblA { font-size: 10px; fill: #8A8981; }
+  .legend { font-size: 10.5px; fill: #5F5E5A; }
+  .foot { font-size: 10.5px; fill: #8A8981; }
+  .em { font-size: 11px; fill: #2C2C2A; }
+  @keyframes flow { to { stroke-dashoffset: -20; } }
+</style>
+<defs>
+  <marker id="mA" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke="#8A8981" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+  <marker id="mB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke="#2F7DBF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+  <marker id="mP" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke="#6E63D6" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+  <marker id="mG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke="#2E9E6B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+</defs>
+
+<rect class="bg" width="1440" height="1420"/>
+
+<!-- 标题区 -->
+<text class="title" x="36" y="40">Easy Test Agent · Repair 子 Agent（两层循环：Case Loop + Reflection）架构</text>
+<text class="subtitle" x="36" y="64">router 命中 repair → 外层 Case Loop 顺序迭代失败 case → 内层 Reflection 环；runner agent 内嵌为 Evaluator；HITL 按规则触发</text>
+<rect x="846" y="20" width="106" height="26" rx="13" fill="#534AB7"/>
+<text class="chipT" x="899" y="37" text-anchor="middle">Routing</text>
+<rect x="958" y="20" width="106" height="26" rx="13" fill="#2F7DBF"/>
+<text class="chipT" x="1011" y="37" text-anchor="middle">Case Loop</text>
+<rect x="1070" y="20" width="106" height="26" rx="13" fill="#6E63D6"/>
+<text class="chipT" x="1123" y="37" text-anchor="middle">Reflection</text>
+<rect x="1182" y="20" width="106" height="26" rx="13" fill="#C79A4E"/>
+<text class="chipT" x="1235" y="37" text-anchor="middle">HITL</text>
+<rect x="1294" y="20" width="106" height="26" rx="13" fill="#2E9E6B"/>
+<text class="chipT" x="1347" y="37" text-anchor="middle">Agent-as-Tool</text>
+
+<!-- ① 入口与路由 -->
+<rect class="lane" x="28" y="92" width="1384" height="204" rx="12"/>
+<text class="laneLabel" x="46" y="116">① 入口与路由 · MAIN AGENT（Routing）</text>
+<text class="laneNote" x="1394" y="116" text-anchor="end">main agent 只做路由与分发，不承载修复逻辑</text>
+
+<rect class="entry" x="48" y="132" width="316" height="76" rx="9"/>
+<rect x="48" y="132" width="4" height="76" rx="2" fill="#6E63D6"/>
+<text class="entryT" x="64" y="154">对话通道 · 意图未知</text>
+<text class="entryS" x="64" y="174">「把昨天失败的 case 修一下」</text>
+<text class="entryS" x="64" y="191">RouterService(LLM) → intent=repair</text>
+
+<rect class="entry" x="380" y="132" width="316" height="76" rx="9"/>
+<rect x="380" y="132" width="4" height="76" rx="2" fill="#2F7DBF"/>
+<text class="entryT" x="396" y="154">事件通道 · 意图已知</text>
+<text class="entryS" x="396" y="174">runner.failed → EventMapResolver</text>
+<text class="entryS" x="396" y="191">零 LLM · 规则直达</text>
+
+<rect class="entry" x="712" y="132" width="316" height="76" rx="9"/>
+<rect x="712" y="132" width="4" height="76" rx="2" fill="#2E9E6B"/>
+<text class="entryT" x="728" y="154">查询通道 · 搜索失败用例</text>
+<text class="entryS" x="728" y="174">run_id / failure_class / 时间窗 / tag</text>
+<text class="entryS" x="728" y="191">筛出 case 列表 → 交 Case Loop</text>
+
+<!-- 汇流 -->
+<path class="bus" d="M206 208 V220"/><path class="bus" d="M538 208 V220"/><path class="bus" d="M870 208 V220"/>
+<path class="bus" d="M206 220 H870"/>
+<path class="arrow" d="M538 220 V232" marker-end="url(#mA)"/>
+<text class="lblA" x="890" y="224">intent=repair 汇聚</text>
+
+<rect class="mini" x="380" y="232" width="316" height="48" rx="9"/>
+<text class="miniT" x="396" y="254">Router → Orchestrator（薄分发层）</text>
+<text class="miniS" x="396" y="271">判不准进澄清循环，绝不默认选意图</text>
+
+<!-- 两层循环结构卡 -->
+<path class="arrow" d="M1028 170 H1048" marker-end="url(#mA)"/>
+<rect class="batch" x="1048" y="132" width="364" height="148" rx="9"/>
+<text class="batchT" x="1064" y="156">两层循环 · 核心结构（无编排器）</text>
+<line x1="1064" y1="166" x2="1396" y2="166" stroke="#CFE5D9" stroke-width="0.9"/>
+<text class="batchS" x="1064" y="186">外层：Case Loop（薄、无状态、顺序迭代）</text>
+<text class="batchS" x="1064" y="204">内层：Reflection（厚、有状态、带环）</text>
+<text class="batchS" x="1064" y="222">runner agent = 内层 Evaluator</text>
+<text class="batchS" x="1064" y="240">单 case 独立 thread_id + Checkpointer</text>
+<text class="batchS" x="1064" y="262">无并发 / 无元素聚合 / 无批次状态机</text>
+
+<path class="arrow" d="M538 280 V306" marker-end="url(#mA)"/>
+<path class="arrow" d="M1230 280 V306" marker-end="url(#mA)"/>
+
+<!-- ② 外层 Case Loop -->
+<rect class="lane" x="28" y="312" width="1384" height="132" rx="12"/>
+<text class="laneLabel" x="46" y="336">② 外层 CASE LOOP · 确定性 for 循环（无状态、不并发、不聚合）</text>
+<text class="laneNote" x="1394" y="336" text-anchor="end">N 个 case → 同一 repair agent 调 N 次，彼此独立</text>
+
+<rect class="mini" x="48" y="352" width="252" height="72" rx="8"/>
+<text class="miniT" x="62" y="374">① 查询 &amp; 筛选</text>
+<text class="miniS" x="62" y="394">只读：run_id / failure_class</text>
+<text class="miniS" x="62" y="411">时间窗 / tag · 只放行 locator 类</text>
+<rect class="mini" x="320" y="352" width="252" height="72" rx="8"/>
+<text class="miniT" x="334" y="374">② 幂等去重</text>
+<text class="miniS" x="334" y="394">(case_id, step_id,</text>
+<text class="miniS" x="334" y="411">dsl_version, signature)</text>
+<rect class="mini" x="592" y="352" width="252" height="72" rx="8"/>
+<text class="miniT" x="606" y="374">③ 逐个调用</text>
+<text class="miniS" x="606" y="394">for case in cases:</text>
+<text class="miniS" x="606" y="411">repair_agent.invoke(case)</text>
+<rect class="mini" x="864" y="352" width="252" height="72" rx="8"/>
+<text class="miniT" x="878" y="374">④ 独立隔离</text>
+<text class="miniS" x="878" y="394">thread_id 隔离 Checkpointer</text>
+<text class="miniS" x="878" y="411">失败 / 审批不阻塞后续 case</text>
+<rect class="mini" x="1136" y="352" width="252" height="72" rx="8"/>
+<text class="miniT" x="1150" y="374">⑤ 汇总报告</text>
+<text class="miniS" x="1150" y="394">RepairReport：各 status 计数</text>
+<text class="miniS" x="1150" y="411">趋势告警，不控制流程</text>
+<path class="arrow" d="M300 388 H320" marker-end="url(#mA)"/>
+<path class="arrow" d="M572 388 H592" marker-end="url(#mA)"/>
+<path class="arrow" d="M844 388 H864" marker-end="url(#mA)"/>
+<path class="arrow" d="M1116 388 H1136" marker-end="url(#mA)"/>
+<path class="arrow" d="M720 424 V454" marker-end="url(#mA)"/>
+<text class="lblA" x="740" y="444">每次调用 = 一个独立 repair 子图实例</text>
+
+<!-- ③ 内层 Reflection 环 -->
+<rect class="lane" x="28" y="460" width="1384" height="470" rx="12"/>
+<text class="laneLabel" x="46" y="484">③ 内层 REFLECTION 环 · REPAIR 子 AGENT（LANGGRAPH 子图 / Evaluator-Optimizer）</text>
+<text class="laneNote" x="1394" y="484" text-anchor="end">Generator（LLM 窄决策） ↔ Evaluator（runner agent）</text>
+
+<ellipse class="nEnd" cx="68" cy="562" rx="30" ry="18"/>
+<text class="ns" x="68" y="566" text-anchor="middle" style="font-weight:600">START</text>
+<path class="arrow" d="M98 562 H110" marker-end="url(#mA)"/>
+
+<!-- 上行四节点 -->
+<rect class="nTool" x="110" y="520" width="270" height="84" rx="10"/>
+<rect x="122" y="530" width="176" height="17" rx="8.5" fill="#2F7DBF"/>
+<text class="badgeT" x="130" y="542">AGENT · EVALUATOR / baseline</text>
+<text class="nt" x="122" y="568">① 基线验证</text>
+<text class="ns" x="122" y="586">run_test(baseline) → verdict_before</text>
+<text class="ns" x="122" y="600">passed → END（元素已被前一个 case 修好）</text>
+
+<rect class="nLLM" x="440" y="520" width="270" height="84" rx="10"/>
+<rect x="452" y="530" width="116" height="17" rx="8.5" fill="#6E63D6"/>
+<text class="badgeT" x="460" y="542">LLM · GENERATOR</text>
+<text class="nt" x="452" y="568">② 诊断根因</text>
+<text class="ns" x="452" y="586">读 attempts 防重复踩坑</text>
+<text class="ns" x="452" y="600">只喂压缩后的证据</text>
+
+<rect class="nLLM" x="770" y="520" width="270" height="84" rx="10"/>
+<rect x="782" y="530" width="116" height="17" rx="8.5" fill="#6E63D6"/>
+<text class="badgeT" x="790" y="542">LLM · GENERATOR</text>
+<text class="nt" x="782" y="568">③ 生成修复</text>
+<text class="ns" x="782" y="586">patch + save_snapshot</text>
+<text class="ns" x="782" y="600">字段白名单代码层硬拦</text>
+
+<rect class="nGate" x="1100" y="520" width="270" height="84" rx="10"/>
+<rect x="1112" y="530" width="126" height="17" rx="8.5" fill="#C79A4E"/>
+<text class="badgeT" x="1120" y="542">GATE · interrupt()</text>
+<text class="nt" x="1112" y="568">④ HITL 审批门</text>
+<text class="ns" x="1112" y="586">按规则触发，见「规则 A」</text>
+<text class="ns" x="1112" y="600">auto / hold / dual / escalate</text>
+
+<path class="arrowB" d="M380 562 H440" marker-end="url(#mB)"/>
+<path class="arrow" d="M710 562 H770" marker-end="url(#mA)"/>
+<path class="arrow" d="M1040 562 H1100" marker-end="url(#mA)"/>
+
+<!-- 下行四节点 -->
+<rect class="nCode" x="1100" y="672" width="270" height="84" rx="10"/>
+<rect x="1112" y="682" width="98" height="17" rx="8.5" fill="#8E86DE"/>
+<text class="badgeT" x="1120" y="694">CODE · 确定性</text>
+<text class="nt" x="1112" y="720">⑤ 应用修复</text>
+<text class="ns" x="1112" y="738">reject → 回滚快照</text>
+<text class="ns" x="1112" y="752">写 attempts 轨迹</text>
+
+<rect class="nTool" x="770" y="672" width="270" height="84" rx="10"/>
+<rect x="782" y="682" width="170" height="17" rx="8.5" fill="#2F7DBF"/>
+<text class="badgeT" x="790" y="694">AGENT · EVALUATOR / verify</text>
+<text class="nt" x="782" y="720">⑥ 验证重跑（必调）</text>
+<text class="ns" x="782" y="738">run_test(verify) → verdict_after</text>
+<text class="ns" x="782" y="752">apply_fix 之后必须再调 runner</text>
+
+<rect class="nCond" x="440" y="672" width="270" height="84" rx="10"/>
+<rect x="452" y="682" width="110" height="17" rx="8.5" fill="#2E9E6B"/>
+<text class="badgeT" x="460" y="694">COND · 条件边</text>
+<text class="nt" x="452" y="720">⑦ should_continue</text>
+<text class="ns" x="452" y="738">只对比 before / after</text>
+<text class="ns" x="452" y="752">判定见「规则 B」</text>
+
+<rect class="nEnd" x="110" y="672" width="270" height="84" rx="10"/>
+<rect x="122" y="682" width="72" height="17" rx="8.5" fill="#8A8981"/>
+<text class="badgeT" x="130" y="694">TERMINAL</text>
+<text class="nt" x="122" y="720">END · 提交 / 回滚</text>
+<text class="ns" x="122" y="738">pass → 提交 patch（一次回归）</text>
+<text class="ns" x="122" y="752">终止 → 回滚到最优版本</text>
+
+<path class="arrow" d="M1235 604 V672" marker-end="url(#mA)"/>
+<text class="lblA" x="1225" y="642" text-anchor="end">approve（多数自动放行）</text>
+<path class="arrowB" d="M1100 714 H1040" marker-end="url(#mB)"/>
+<path class="arrowB" d="M770 714 H710" marker-end="url(#mB)"/>
+<path class="arrowG" d="M440 714 H380" marker-end="url(#mG)"/>
+
+<!-- 终止分支 -->
+<path class="term" d="M510 756 V800 H245 V756" marker-end="url(#mA)"/>
+<text class="lblA" x="378" y="792" text-anchor="middle">终止条件命中 → 回滚到最优版本</text>
+
+<!-- Reflection 回环（右侧外环） -->
+<path id="loopPath" class="loop" d="M640 756 V858 Q640 866 648 866 H1384 Q1392 866 1392 858 V508 Q1392 500 1384 500 H253 Q245 500 245 508 V520" marker-end="url(#mP)"/>
+<text class="lblP" x="818" y="492" text-anchor="middle">未通过 且 可继续 → 下一轮（Generator → Evaluator 必再跑）</text>
+<circle r="3" fill="#6E63D6">
+  <animateMotion dur="4.2s" repeatCount="indefinite"><mpath xlink:href="#loopPath" href="#loopPath"/></animateMotion>
+</circle>
+<text class="lblP" x="700" y="894" text-anchor="middle">内层环每轮必经 ⑥ 验证重跑：should_continue 只读 verdict_after；外层循环只负责换下一个 case</text>
+
+<!-- ④ 规则卡 -->
+<rect class="lane" x="28" y="946" width="1384" height="270" rx="12"/>
+<text class="laneLabel" x="46" y="970">④ 设计边界与规则（用户关注点：HITL 触发边界 / should_continue 判定）</text>
+
+<!-- 规则 A -->
+<rect class="rule" x="48" y="986" width="664" height="214" rx="9"/>
+<text class="ruleT" x="64" y="1010">规则 A · HITL 边界与规则</text>
+<line x1="64" y1="1020" x2="696" y2="1020" stroke="#E8E6DF" stroke-width="1"/>
+<rect class="rowOdd" x="60" y="1026" width="640" height="22"/>
+<rect class="rowOdd" x="60" y="1070" width="640" height="22"/>
+<rect class="rowOdd" x="60" y="1114" width="640" height="22"/>
+<rect class="rowOdd" x="60" y="1158" width="640" height="22"/>
+<text class="ruleKey" x="64" y="1041">硬边界：改断言 / 删跳步骤 / 改环境数据 / 调超时</text>
+<text class="ruleVal" x="446" y="1041">代码层硬拦，永不自动</text>
+<text class="ruleKey" x="64" y="1063">failure_class 非 locator 类、conf &lt; 0.70</text>
+<text class="ruleVal" x="446" y="1063">ESCALATED 转人工</text>
+<text class="ruleKey" x="64" y="1085">0.70 ≤ conf &lt; 0.85、跨 KB scope</text>
+<text class="ruleVal" x="446" y="1085">interrupt() 单人审批</text>
+<text class="ruleKey" x="64" y="1107">usedBy &gt; 20、核心链路</text>
+<text class="ruleVal" x="446" y="1107">双人审批，绝不单 agent 合入</text>
+<text class="ruleKey" x="64" y="1129">conf ≥ 0.85、locator 类、同 scope、usedBy ≤ 20</text>
+<text class="ruleVal" x="446" y="1129">自动放行（零打断）</text>
+<text class="ruleKey" x="64" y="1151">单 case 单轮最多打断一次，累计 ≤ 2</text>
+<text class="ruleVal" x="446" y="1151">超出即 ESCALATED</text>
+<text class="ruleKey" x="64" y="1173">循环：单 case 独立审批，不聚合</text>
+<text class="ruleVal" x="446" y="1173">Command(resume) 按 thread_id 恢复</text>
+<text class="ruleFoot" x="64" y="1193">审批载荷：完整 diff / 影响 case 数 / 证据 hash / attempts_tail；待审批不阻塞其余 case</text>
+
+<!-- 规则 B -->
+<rect class="rule" x="728" y="986" width="664" height="214" rx="9"/>
+<text class="ruleT" x="744" y="1010">规则 B · should_continue 判定</text>
+<line x1="744" y1="1020" x2="1376" y2="1020" stroke="#E8E6DF" stroke-width="1"/>
+<text class="ruleEm" x="744" y="1038">前提：apply_fix 后旧 verdict 已过期 → 必调 run_test(verify) 得 verdict_after</text>
+<rect class="rowOdd" x="740" y="1046" width="640" height="22"/>
+<rect class="rowOdd" x="740" y="1090" width="640" height="22"/>
+<rect class="rowOdd" x="740" y="1134" width="640" height="22"/>
+<text class="ruleKey" x="744" y="1061">verdict_after = pass</text>
+<text class="ruleVal" x="1126" y="1061">END：提交 patch + 一次影响面回归 / canary</text>
+<text class="ruleKey" x="744" y="1083">fail 且指纹变化、失败步前移 / 错误数下降</text>
+<text class="ruleVal" x="1126" y="1083">improved=true、streak=0 → 下一轮</text>
+<text class="ruleKey" x="744" y="1105">fail 且指纹相同 → 回滚本轮快照</text>
+<text class="ruleVal" x="1126" y="1105">streak+1；连续 2 轮 → 回滚最优版本</text>
+<text class="ruleKey" x="744" y="1127">fail 且出现新 failure_class</text>
+<text class="ruleVal" x="1126" y="1127">疑似误修 → 回滚 + ESCALATED</text>
+<text class="ruleKey" x="744" y="1149">iters ≥ MAX_ITERS</text>
+<text class="ruleVal" x="1126" y="1149">回滚到最优版本 → END</text>
+<text class="ruleKey" x="744" y="1171">runner 超时 / env_hash 变化</text>
+<text class="ruleVal" x="1126" y="1171">证据无效，不计轮次，重试一次</text>
+<text class="ruleFoot" x="744" y="1193">指纹 = failure_class + step_id + 归一化 error + locator 链 hash；env_hash 保证前后可比</text>
+
+<!-- ⑤ 支撑条 -->
+<rect class="lane" x="28" y="1232" width="1384" height="84" rx="12"/>
+<rect class="support" x="48" y="1246" width="320" height="56" rx="8"/>
+<text class="supportT" x="62" y="1268">Checkpointer</text>
+<text class="supportS" x="62" y="1288">每 case 独立 thread_id · 断点恢复 · HITL 暂停/恢复</text>
+<rect class="support" x="384" y="1246" width="320" height="56" rx="8"/>
+<text class="supportT" x="398" y="1268">Snapshot / 回滚</text>
+<text class="supportS" x="398" y="1288">改前存快照 · 终止回滚到最优版本</text>
+<rect class="support" x="720" y="1246" width="320" height="56" rx="8"/>
+<text class="supportT" x="734" y="1268">attempts 轨迹</text>
+<text class="supportS" x="734" y="1288">diff / 错误摘要 / 诊断 / improved · 防重复</text>
+<rect class="support" x="1056" y="1246" width="320" height="56" rx="8"/>
+<text class="supportT" x="1070" y="1268">单 case 预算与护栏</text>
+<text class="supportS" x="1070" y="1288">MAX_ITERS / 轮次 token / 超时 · 字段白名单</text>
+
+<!-- 页脚 -->
+<line x1="28" y1="1336" x2="1412" y2="1336" stroke="#E8E6DF" stroke-width="1"/>
+<text class="laneLabel" x="28" y="1360">图例</text>
+<line x1="76" y1="1356" x2="102" y2="1356" stroke="#2F7DBF" stroke-width="1.8"/>
+<text class="legend" x="110" y="1360">runner agent · Evaluator（baseline / verify）</text>
+<line x1="380" y1="1356" x2="406" y2="1356" stroke="#6E63D6" stroke-width="1.8" stroke-dasharray="6 4"/>
+<text class="legend" x="414" y="1360">LLM 决策 / Reflection 回环</text>
+<line x1="612" y1="1356" x2="638" y2="1356" stroke="#C79A4E" stroke-width="1.8"/>
+<text class="legend" x="646" y="1360">HITL 审批门</text>
+<line x1="758" y1="1356" x2="784" y2="1356" stroke="#2E9E6B" stroke-width="1.8"/>
+<text class="legend" x="792" y="1360">通过 / 条件路由</text>
+<line x1="924" y1="1356" x2="950" y2="1356" stroke="#8A8981" stroke-width="1.8" stroke-dasharray="4 3"/>
+<text class="legend" x="958" y="1360">终止 / 回滚</text>
+<text class="em" x="28" y="1384">模式组合：Routing（入口） → Case Loop（外层顺序迭代） → Reflection / Evaluator-Optimizer（内层环，runner agent 做 Evaluator） → HITL（interrupt） → Agent-as-Tool</text>
+<text class="foot" x="28" y="1400">相关：docs/agent-design-patterns.md · docs/main-agent-design.md §12 · docs/fail-case-repair-design.md · docs/testcase-auto-repair-agent-design.md</text>
+</svg>
