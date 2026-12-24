@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>企业级 Agent 可观测性与护栏技术方案 · Langfuse 自托管 + OTel GenAI</title>
+<style>
+  :root{
+    --ink:#122033; --muted:#5b6b80; --line:#d7dee9; --bg:#f4f6fa;
+    --guard:#0d7a5f; --guard-bg:#e7f5ef; --guard-line:#8fd0b8;
+    --core:#1f3a6e; --core-bg:#eaf0fa; --core-line:#a9c0e4;
+    --obs:#4a3fa8; --obs-bg:#f1eefc; --obs-line:#b8aeea;
+    --warn:#b45309; --warn-bg:#fff4e0; --warn-line:#f0c27a;
+    --infra:#46566d; --infra-bg:#eef2f7; --infra-line:#c9d3e0;
+    --code:#0f1b2d;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+    line-height:1.7;padding:28px 16px 80px}
+  .page{max-width:1280px;margin:0 auto}
+  header.hero{margin-bottom:20px}
+  .hero h1{font-size:clamp(22px,3.2vw,33px);margin:0 0 8px;letter-spacing:.2px}
+  .hero .sub{color:var(--muted);font-size:14px;margin:0;max-width:960px}
+  .hero .meta{margin-top:10px;font-size:12.5px;color:#7a8aa0}
+  .toc{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 22px}
+  .toc a{font-size:12.5px;text-decoration:none;color:var(--core);background:#fff;
+    border:1px solid var(--line);border-radius:999px;padding:6px 12px}
+  .toc a:hover{border-color:var(--core-line);background:var(--core-bg)}
+  .card{background:#fff;border:1px solid var(--line);border-radius:18px;
+    box-shadow:0 10px 30px rgba(18,32,51,.06);padding:18px 18px 20px;margin-bottom:22px}
+  .card-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px;justify-content:space-between;margin-bottom:10px}
+  .card-head h2{font-size:19px;margin:0}
+  .card-head h2 .num{color:#9aa9bd;font-weight:500;margin-right:8px;font-size:16px}
+  .card-head .hint{font-size:12px;color:var(--muted)}
+  h3{font-size:15.5px;margin:22px 0 8px}
+  h3:first-of-type{margin-top:6px}
+  h4{font-size:14px;margin:16px 0 6px;color:#2b3f5c}
+  p{margin:8px 0}
+  ul,ol{margin:8px 0 8px 0;padding-left:22px}
+  li{margin:4px 0}
+  .lead{font-size:14.5px;color:#33445c}
+  .diagram-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:12px;background:#fcfdff;border:1px solid #e8edf5}
+  svg.arch{display:block;width:100%;min-width:900px;height:auto}
+  .legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin:10px 4px 2px;font-size:12.5px;color:var(--muted)}
+  .legend i{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:6px;vertical-align:-1px}
+  .lg-guard{background:#0d7a5f}.lg-core{background:#1f3a6e}.lg-obs{background:#4a3fa8}
+  .lg-warn{background:#b45309}.lg-infra{background:#46566d}
+  .note{font-size:12.5px;color:#7a8aa0;margin-top:10px}
+  .table-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:8px;border-radius:12px;border:1px solid #e6ecf4}
+  table{border-collapse:collapse;width:100%;min-width:840px;font-size:13.2px;background:#fff}
+  caption{text-align:left;font-size:12.5px;color:var(--muted);padding:8px 12px}
+  th,td{padding:9px 12px;border-bottom:1px solid #e6ecf4;vertical-align:top;text-align:left}
+  thead th{background:#f4f7fb;font-weight:600;font-size:12.8px;white-space:nowrap;border-bottom:1px solid var(--line)}
+  tbody tr:hover{background:#f8fafd}
+  td .tag{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11.2px;white-space:nowrap;border:1px solid}
+  .tg-guard{color:#0d7a5f;border-color:#8fd0b8;background:#e7f5ef}
+  .tg-obs{color:#4a3fa8;border-color:#b8aeea;background:#f1eefc}
+  .tg-warn{color:#b45309;border-color:#f0c27a;background:#fff4e0}
+  .tg-core{color:#1f3a6e;border-color:#a9c0e4;background:#eaf0fa}
+  .mono,.code-inline{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.2px}
+  .code-inline{background:#eef2f8;border:1px solid #e0e7f0;border-radius:5px;padding:1px 5px;color:#24406e}
+  pre{background:var(--code);color:#dce6f5;border-radius:12px;padding:14px 16px;overflow-x:auto;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.3px;line-height:1.65;margin:10px 0}
+  pre .c{color:#7e93b0}       /* comment */
+  pre .k{color:#7fd1b9}       /* key / attr */
+  pre .s{color:#e6c07b}       /* string */
+  pre .t{color:#c792ea}       /* keyword */
+  .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin:10px 0}
+  .box{background:#f7f9fc;border:1px solid #e3e9f1;border-radius:12px;padding:11px 14px;font-size:13.2px}
+  .box b{display:block;font-size:13.5px;margin-bottom:3px;color:var(--ink)}
+  .box.g{background:var(--guard-bg);border-color:var(--guard-line)}
+  .box.o{background:var(--obs-bg);border-color:var(--obs-line)}
+  .box.w{background:var(--warn-bg);border-color:var(--warn-line)}
+  .box.c{background:var(--core-bg);border-color:var(--core-line)}
+  .callout{border-left:4px solid var(--core);background:#f2f6fd;border-radius:0 10px 10px 0;padding:10px 14px;margin:12px 0;font-size:13.5px}
+  .callout.warn{border-left-color:var(--warn);background:var(--warn-bg)}
+  .callout.guard{border-left-color:var(--guard);background:var(--guard-bg)}
+  .callout b{color:var(--ink)}
+  .axiom{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin:12px 0}
+  .axiom div{border-radius:12px;padding:12px 14px;font-size:13.2px}
+  .kv{font-size:13px;color:#33445c}
+  .kv b{color:var(--ink)}
+  footer.fin{font-size:12.5px;color:#7a8aa0;text-align:center;margin-top:26px}
+  @media (max-width:640px){body{padding:18px 10px 48px}.card{padding:14px 12px 16px;border-radius:14px}}
+</style>
+</head>
+<body>
+<div class="page">
+
+<header class="hero">
+  <h1>企业级 Agent 可观测性与护栏技术实现方案</h1>
+  <p class="sub">Langfuse 自托管（v4）+ OpenTelemetry GenAI 语义约定埋点 · 承接 LangGraph 编排 + CopilotKit AG-UI 前端通信栈。覆盖部署架构、埋点规范、代码骨架、数据安全、成本采样与实施顺序。</p>
+  <p class="meta">技术事实核准：Langfuse v4 / OTel endpoint 文档、Self-hosting 架构、Attribute Mapping、Data Masking、Networking；OTel GenAI 语义约定已迁至独立仓库（仍为 Development）。日期 2026-12-24。</p>
+</header>
+
+<nav class="toc">
+  <a href="#s0">0 设计公理</a><a href="#s1">1 总体部署架构</a><a href="#s2">2 部署规格</a>
+  <a href="#s3">3 埋点规范与属性映射</a><a href="#s4">4 请求链路与决策证据</a>
+  <a href="#s5">5 代码骨架</a><a href="#s6">6 控制回路与 eval 闭环</a>
+  <a href="#s7">7 企业数据安全</a><a href="#s8">8 采样·成本·性能</a>
+  <a href="#s9">9 实施顺序</a><a href="#s10">10 硬约束清单</a>
+</nav>
+
+<!-- ============ 0 ============ -->
+<section class="card" id="s0">
+  <div class="card-head"><h2><span class="num">0</span>设计公理：两条不对等的轴</h2><span class="hint">决定后面所有取舍</span></div>
+  <p class="lead">方案不是"把 Langfuse 装上"，而是把前两轮结论落成工程结构。先把两个维度拆开，否则优先级必然排错。</p>
+  <div class="axiom">
+    <div class="box g"><b>Guardrails = 损失函数</b>决定事故上限：会不会真的删数据、付钱、泄露 PII。同步内联、<b>fail-closed</b>，在请求主路径上，可以阻断。属于"能不能上线"。</div>
+    <div class="box o"><b>Observability = 控制回路</b>决定标定与修复速度。旁路异步、<b>fail-open</b>，只记录不改结果。更重要的一层：没有 trace，护栏连"是否装对了"都无法自证——拒答率 8% 分不清是拦住了注入还是误拦了正常用户。</div>
+  </div>
+  <div class="callout warn"><b>硬例外（不可逆副作用）：</b>删库、支付、对外发邮件/消息这类操作，观测再快也只是"更快知道钱没了"，回路带宽补偿不了损失的不可回收性。因此 agent 一旦拿到写权限或对外通道，<b>Tool Guardrails + HITL + Output Guardrails 必须与最小埋点同批上线，不得先裸奔观测再补护栏</b>。这是"不对等"最硬的证据。</div>
+  <div class="callout"><b>由此得到的架构原则：</b>① 护栏是 LangGraph 图里的显式节点（可 fail-closed、可被 interrupt 复用）；② 观测是 Collector 旁路（应用永不因观测失败而失败）；③ 护栏每一次"通过/拒绝/改写"都写成 span event（决策即证据）；④ 应用不持有 Langfuse 凭据，凭据集中在 Collector。</div>
+</section>
+
+<!-- ============ 1 ============ -->
+<section class="card" id="s1">
+  <div class="card-head"><h2><span class="num">1</span>总体部署架构图</h2><span class="hint">绿色 = 主路径护栏 · 蓝色 = Agent 核心 · 紫色 = 观测旁路 · 灰色 = 基础设施</span></div>
+  <div class="diagram-wrap">
+  <svg class="arch" viewBox="0 0 1240 830" role="img" aria-label="企业级 Agent 可观测性总体部署架构图">
+    <defs>
+      <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#6b7a90"/></marker>
+      <marker id="arP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#4a3fa8"/></marker>
+      <filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#1b2a41" flood-opacity="0.12"/></filter>
+    </defs>
+
+    <!-- 边界框 -->
+    <rect x="16" y="16" width="1208" height="800" rx="22" fill="none" stroke="#b9c6d8" stroke-width="2" stroke-dasharray="8 6"/>
+    <text x="36" y="44" font-size="14" font-weight="700" fill="#46566d">企业 VPC / on-prem　·　Langfuse 不需要 Internet 出口</text>
+    <rect x="16" y="560" width="1208" height="256" rx="20" fill="#f6f4fd" stroke="#b8aeea" stroke-width="1.8"/>
+    <text x="36" y="588" font-size="15" font-weight="700" fill="#3b2f8f">observability namespace · Langfuse 自托管集群（Helm）</text>
+
+    <!-- 客户端层 -->
+    <rect x="60" y="62" width="290" height="66" rx="14" fill="#eef2f7" stroke="#c9d3e0" stroke-width="1.6" filter="url(#sh)"/>
+    <text x="205" y="90" text-anchor="middle" font-size="15" font-weight="700" fill="#122033">浏览器 / CopilotKit 前端</text>
+    <text x="205" y="112" text-anchor="middle" font-size="12" fill="#5b6b80">AG-UI 事件流 · threadId / runId</text>
+
+    <!-- Agent 服务区 -->
+    <rect x="40" y="160" width="640" height="372" rx="18" fill="#fbfcfe" stroke="#a9c0e4" stroke-width="1.8"/>
+    <text x="60" y="188" font-size="15" font-weight="700" fill="#1f3a6e">app namespace · Agent 服务（请求主路径 / fail-closed）</text>
+
+    <rect x="62" y="204" width="290" height="58" rx="12" fill="#eaf0fa" stroke="#a9c0e4"/>
+    <text x="207" y="229" text-anchor="middle" font-size="14" font-weight="700" fill="#1f3a6e">AG-UI Runtime / Adapter</text>
+    <text x="207" y="248" text-anchor="middle" font-size="11.5" fill="#47608f">W3C traceparent 注入 · thread 关联</text>
+
+    <rect x="372" y="204" width="286" height="58" rx="12" fill="#eaf0fa" stroke="#a9c0e4"/>
+    <text x="515" y="229" text-anchor="middle" font-size="14" font-weight="700" fill="#1f3a6e">LangGraph 编排图</text>
+    <text x="515" y="248" text-anchor="middle" font-size="11.5" fill="#47608f">checkpointer(Postgres) · interrupt()</text>
+
+    <!-- 护栏四节点 -->
+    <rect x="62" y="286" width="140" height="54" rx="11" fill="#e7f5ef" stroke="#8fd0b8"/>
+    <text x="132" y="309" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0b5f4a">① Input Rail</text>
+    <text x="132" y="327" text-anchor="middle" font-size="10.5" fill="#3d6b5c">注入 / PII 脱敏</text>
+    <rect x="214" y="286" width="140" height="54" rx="11" fill="#e7f5ef" stroke="#8fd0b8"/>
+    <text x="284" y="309" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0b5f4a">② Retrieval Rail</text>
+    <text x="284" y="327" text-anchor="middle" font-size="10.5" fill="#3d6b5c">来源白名单</text>
+    <rect x="366" y="286" width="140" height="54" rx="11" fill="#e7f5ef" stroke="#8fd0b8"/>
+    <text x="436" y="309" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0b5f4a">④ Tool Rail</text>
+    <text x="436" y="327" text-anchor="middle" font-size="10.5" fill="#3d6b5c">schema / 权限 / 阈值</text>
+    <rect x="518" y="286" width="140" height="54" rx="11" fill="#e7f5ef" stroke="#8fd0b8"/>
+    <text x="588" y="309" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0b5f4a">⑤ Output Rail</text>
+    <text x="588" y="327" text-anchor="middle" font-size="10.5" fill="#3d6b5c">安全 / grounding</text>
+
+    <rect x="62" y="358" width="140" height="54" rx="11" fill="#fff4e0" stroke="#f0c27a"/>
+    <text x="132" y="381" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8a4a08">HITL 审批</text>
+    <text x="132" y="399" text-anchor="middle" font-size="10.5" fill="#9a6a2c">interrupt 暂停</text>
+    <rect x="214" y="358" width="292" height="54" rx="11" fill="#eef2f7" stroke="#c9d3e0"/>
+    <text x="360" y="381" text-anchor="middle" font-size="13" font-weight="700" fill="#122033">工具执行层（最小权限）</text>
+    <text x="360" y="399" text-anchor="middle" font-size="10.5" fill="#5b6b80">写操作 / 对外通道受硬例外约束</text>
+    <rect x="518" y="358" width="140" height="54" rx="11" fill="#eef2f7" stroke="#c9d3e0"/>
+    <text x="588" y="381" text-anchor="middle" font-size="12.5" font-weight="700" fill="#122033">模型网关</text>
+    <text x="588" y="399" text-anchor="middle" font-size="10.5" fill="#5b6b80">vLLM / 专线</text>
+
+    <rect x="62" y="430" width="596" height="82" rx="12" fill="#f1eefc" stroke="#b8aeea"/>
+    <text x="80" y="456" font-size="13.5" font-weight="700" fill="#3b2f8f">OTel SDK（应用内）</text>
+    <text x="80" y="478" font-size="11.8" fill="#43506a">TracerProvider · BaggageSpanProcessor（thread_id→session.id 传播到每个 span）</text>
+    <text x="80" y="498" font-size="11.8" fill="#43506a">BatchSpanProcessor 异步导出 · 护栏决策 span event · 客户端脱敏 SpanProcessor</text>
+
+    <!-- 连线：主路径 -->
+    <path d="M205 128 V204" fill="none" stroke="#6b7a90" stroke-width="2.4" marker-end="url(#ar)"/>
+    <path d="M352 233 H372" fill="none" stroke="#6b7a90" stroke-width="2.4" marker-end="url(#ar)"/>
+    <path d="M515 262 V286" fill="none" stroke="#6b7a90" stroke-width="2.4" marker-end="url(#ar)"/>
+    <path d="M132 340 V358" fill="none" stroke="#b45309" stroke-width="2.2" stroke-dasharray="5 5" marker-end="url(#ar)"/>
+    <text x="36" y="152" font-size="11.8" fill="#46566d">① → ⑥ 请求顺序，护栏同步内联</text>
+
+    <!-- Collector -->
+    <rect x="720" y="204" width="230" height="120" rx="14" fill="#f1eefc" stroke="#b8aeea" stroke-width="1.8" filter="url(#sh)"/>
+    <text x="835" y="234" text-anchor="middle" font-size="15" font-weight="700" fill="#3b2f8f">OTel Collector</text>
+    <text x="835" y="256" text-anchor="middle" font-size="11.5" fill="#5a5190">Gateway（Deployment, 2+ 副本）</text>
+    <text x="835" y="276" text-anchor="middle" font-size="11.5" fill="#5a5190">memory_limiter + batch</text>
+    <text x="835" y="296" text-anchor="middle" font-size="11.5" fill="#5a5190">持有 Langfuse 凭据</text>
+    <path d="M658 470 H720 Q700 470 700 450 V324 Q700 304 720 304" fill="none" stroke="#4a3fa8" stroke-width="2.2" stroke-dasharray="7 7" marker-end="url(#arP)"/>
+    <text x="678" y="416" font-size="11.5" font-weight="600" fill="#4a3fa8">OTLP/HTTP 4318</text>
+    <text x="700" y="352" font-size="11.5" font-weight="600" fill="#4a3fa8">旁路 · fail-open</text>
+
+    <!-- 可选第二出口 -->
+    <rect x="980" y="216" width="220" height="88" rx="12" fill="#eef2f7" stroke="#c9d3e0"/>
+    <text x="1090" y="244" text-anchor="middle" font-size="13" font-weight="700" fill="#122033">企业既有 APM（可选）</text>
+    <text x="1090" y="266" text-anchor="middle" font-size="11" fill="#5b6b80">同一 pipeline 第二 exporter</text>
+    <text x="1090" y="286" text-anchor="middle" font-size="11" fill="#5b6b80">Datadog / Tempo / 内部</text>
+    <path d="M950 264 H980" fill="none" stroke="#6b7a90" stroke-width="2" stroke-dasharray="5 5" marker-end="url(#ar)"/>
+
+    <!-- Langfuse 集群内部 -->
+    <rect x="60" y="604" width="250" height="76" rx="12" fill="#ffffff" stroke="#dcd6f4"/>
+    <text x="80" y="630" font-size="14" font-weight="700" fill="#3b2f8f">Langfuse Web :3000</text>
+    <text x="80" y="651" font-size="11.5" fill="#43506a">UI / API / OTLP 入口</text>
+    <text x="80" y="669" font-size="11.5" fill="#43506a">唯一需暴露的容器</text>
+    <rect x="326" y="604" width="250" height="76" rx="12" fill="#ffffff" stroke="#dcd6f4"/>
+    <text x="346" y="630" font-size="14" font-weight="700" fill="#3b2f8f">Langfuse Worker</text>
+    <text x="346" y="651" font-size="11.5" fill="#43506a">异步事件处理</text>
+    <text x="346" y="669" font-size="11.5" fill="#43506a">S3 → ClickHouse · masking</text>
+
+    <rect x="60" y="696" width="170" height="66" rx="11" fill="#eef2f7" stroke="#c9d3e0"/>
+    <text x="145" y="722" text-anchor="middle" font-size="12.5" font-weight="700" fill="#122033">PostgreSQL</text>
+    <text x="145" y="741" text-anchor="middle" font-size="10.8" fill="#5b6b80">事务数据</text>
+    <rect x="242" y="696" width="170" height="66" rx="11" fill="#eef2f7" stroke="#c9d3e0"/>
+    <text x="327" y="722" text-anchor="middle" font-size="12.5" font-weight="700" fill="#122033">ClickHouse</text>
+    <text x="327" y="741" text-anchor="middle" font-size="10.8" fill="#5b6b80">traces / observations /scores</text>
+    <rect x="424" y="696" width="170" height="66" rx="11" fill="#eef2f7" stroke="#c9d3e0"/>
+    <text x="509" y="722" text-anchor="middle" font-size="12.5" font-weight="700" fill="#122033">Redis / Valkey</text>
+    <text x="509" y="741" text-anchor="middle" font-size="10.8" fill="#5b6b80">缓存 + 队列</text>
+    <rect x="606" y="696" width="170" height="66" rx="11" fill="#eef2f7" stroke="#c9d3e0"/>
+    <text x="691" y="722" text-anchor="middle" font-size="12.5" font-weight="700" fill="#122033">S3 / Blob</text>
+    <text x="691" y="741" text-anchor="middle" font-size="10.8" fill="#5b6b80">原始事件 / 多模态</text>
+
+    <rect x="800" y="604" width="400" height="158" rx="12" fill="#ffffff" stroke="#dcd6f4"/>
+    <text x="820" y="630" font-size="14" font-weight="700" fill="#3b2f8f">排队式摄入（Langfuse v4 可靠性核心）</text>
+    <text x="820" y="654" font-size="11.8" fill="#43506a">Web 批量接收 → 立即写 S3，Redis 仅存队列引用</text>
+    <text x="820" y="675" font-size="11.8" fill="#43506a">Worker 从 S3 取回 → 灌入 ClickHouse</text>
+    <text x="820" y="696" font-size="11.8" fill="#43506a">尖峰不超时；DB 短暂不可用不丢事件</text>
+    <text x="820" y="721" font-size="11.8" fill="#b45309">注意：原始事件先落 S3 再脱敏 → S3 必须加密+最小权限</text>
+    <text x="820" y="744" font-size="11.8" fill="#43506a">可选：AI Gateway / 同 VPC 内 LLM API（judge、Playground）</text>
+
+    <!-- Collector → Web -->
+    <path d="M835 324 V560 Q835 580 815 580 H310 Q290 580 290 604" fill="none" stroke="#4a3fa8" stroke-width="2.4" stroke-dasharray="8 7" marker-end="url(#arP)"/>
+    <text x="560" y="552" font-size="12" font-weight="700" fill="#4a3fa8" paint-order="stroke" stroke="#ffffff" stroke-width="4">otlphttp → /api/public/otel（Bearer + project-id + ingestion-version:4）</text>
+    <path d="M310 680 H451" fill="none" stroke="#6b7a90" stroke-width="1.8" marker-end="url(#ar)"/>
+    <path d="M576 642 H600" fill="none" stroke="#6b7a90" stroke-width="1.8" marker-end="url(#ar)"/>
+
+    <text x="1024" y="620" font-size="12" fill="#5a5190">网络边界</text>
+    <text x="1024" y="642" font-size="11.3" fill="#5a5190">仅 Web 需可达（LB / VPN / 防火墙）</text>
+    <text x="1024" y="662" font-size="11.3" fill="#5a5190">egress allowlist 可选</text>
+    <text x="1024" y="682" font-size="11.3" fill="#5a5190">ENCRYPTION_KEY 应用层加密</text>
+    <text x="1024" y="702" font-size="11.3" fill="#5a5190">SSO / RBAC（EE 部分能力）</text>
+    <text x="1024" y="722" font-size="11.3" fill="#5a5190">检查更新 ping 失败可优雅降级</text>
+  </svg>
+  </div>
+  <div class="legend">
+    <span><i class="lg-guard"></i>Guardrails：同步内联，可阻断（fail-closed）</span>
+    <span><i class="lg-core"></i>Agent 核心：被观察，不拦截</span>
+    <span><i class="lg-obs"></i>Observability：旁路只读（fail-open）</span>
+    <span><i class="lg-warn"></i>HITL：超阈值 interrupt 暂停</span>
+    <span><i class="lg-infra"></i>基础设施 / 存储</span>
+  </div>
+  <div class="callout"><b>两个刻意的架构决策：</b>① 应用 → Collector → Langfuse 两级，而不是应用直连 Langfuse——应用不持有 <span class="code-inline">sk-lf-...</span>，凭据集中在 Collector，也便于同时向既有 APM 双写；② Collector 到 Langfuse 必须用 <b>otlphttp</b> exporter，因为 Langfuse 的 OTLP 端点只支持 HTTP/JSON 与 HTTP/protobuf，<b>不支持 gRPC</b>。</div>
+</section>
+
+<!-- ============ 2 ============ -->
+<section class="card" id="s2">
+  <div class="card-head"><h2><span class="num">2</span>部署规格：组件、配置与网络</h2><span class="hint">生产走 Helm，Docker Compose 仅本地验证</span></div>
+  <div class="table-scroll">
+  <table>
+    <caption>Langfuse 自托管 v4 组件清单（官方架构：2 个应用容器 + 4 类存储 + 可选 AI Gateway）</caption>
+    <thead><tr><th>组件</th><th>角色</th><th>企业级配置要点</th><th>网络暴露</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">langfuse/langfuse (Web)</td><td>UI、API、OTLP 入口</td><td>默认 <span class="code-inline">PORT=3000</span>；LB 做 SSL 终止；<span class="code-inline">LANGFUSE_INGESTION_MASKING_PROPAGATED_HEADERS</span></td><td>唯一需被用户/SDK 访问的容器，可置于防火墙 / VPN 后</td></tr>
+      <tr><td class="mono">langfuse/worker</td><td>异步事件处理、masking 回调、eval 任务</td><td>与 Web 共用一个 <span class="code-inline">ENCRYPTION_KEY</span>；<span class="code-inline">LANGFUSE_INGESTION_MASKING_*</span> 配在此容器</td><td>仅内部出站到 masking 服务 / LLM API</td></tr>
+      <tr><td class="mono">PostgreSQL</td><td>事务型数据</td><td>托管实例优先；备份 + PITR；与业务库隔离</td><td>仅集群内</td></tr>
+      <tr><td class="mono">ClickHouse</td><td>traces / observations / scores（OLAP）</td><td>设定 retention / TTL；监控磁盘与 merge；高频读走宽表</td><td>仅集群内</td></tr>
+      <tr><td class="mono">Redis / Valkey</td><td>缓存 + 队列引用</td><td>API key 缓存、prompt read-through 缓存、摄入队列</td><td>仅集群内</td></tr>
+      <tr><td class="mono">S3 / Blob</td><td>原始事件、多模态、大导出</td><td>服务端加密、最小权限、生命周期规则；<b>原始未脱敏事件短暂停留于此</b></td><td>仅集群内</td></tr>
+      <tr><td class="mono">OTel Collector</td><td>接收 / 批处理 / 出口</td><td>2+ 副本 Gateway，前挂 Service；<span class="code-inline">memory_limiter</span> + <span class="code-inline">batch</span></td><td>集群内 4317/4318</td></tr>
+      <tr><td class="mono">AI Gateway / LLM API</td><td>可选，Playground、LLM-as-a-Judge</td><td>可同 VPC 或 peered VPC；Web 与 Worker 都需可达，且同一 ENCRYPTION_KEY</td><td>可选，egress allowlist</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="grid2">
+    <div class="box c"><b>部署方式选择</b>官方明确：Docker Compose 适合本地/小单机，<b>无 HA、无水平扩展</b>；生产自托管用 Kubernetes (Helm)，可复用已有 Postgres/ClickHouse/Redis/S3，只部署 Langfuse 容器。</div>
+    <div class="box g"><b>数据不出域</b>Langfuse <b>不需要 Internet 访问</b>；高安全环境可 on-prem / VPC 部署。仅当使用 Playground、LLM-as-a-Judge、prompt experiments、Topics 时才需 LLM API 可达。GitHub 更新检查失败会优雅降级。</div>
+    <div class="box w"><b>密钥与加密</b><span class="code-inline">ENCRYPTION_KEY</span> 做应用层加密存储凭据；<span class="code-inline">LANGFUSE_SECRET_KEY</span>(sk-lf-...) 与 <span class="code-inline">LANGFUSE_PROJECT_ID</span> 只注入 Collector，作为环境变量引用而非明文写进配置。</div>
+    <div class="box o"><b>可用性与容量</b>Web/Worker 无状态可水平扩；摄入走 S3 队列削峰；配置 health/readiness 探针；headless initialization 做自动化初始化；部分企业级能力（SSO、Data Masking EE、UI 定制等）需 license key。</div>
+  </div>
+
+  <h3>Collector 生产配置（唯一持有 Langfuse 凭据的地方）</h3>
+<pre><span class="c"># otel-collector-config.yaml —— 应用 → Collector → Langfuse</span>
+<span class="t">receivers</span>:
+  <span class="t">otlp</span>:
+    <span class="t">protocols</span>:
+      <span class="t">http</span>: { <span class="k">endpoint</span>: <span class="s">0.0.0.0:4318</span> }   <span class="c"># 应用侧用 OTLP/HTTP</span>
+      <span class="t">grpc</span>: { <span class="k">endpoint</span>: <span class="s">0.0.0.0:4317</span> }   <span class="c"># 应用也可 gRPC；但下游必须 otlphttp</span>
+
+<span class="t">processors</span>:
+  <span class="t">memory_limiter</span>:
+    <span class="k">check_interval</span>: <span class="s">5s</span>
+    <span class="k">limit_mib</span>: <span class="s">1500</span>
+    <span class="k">spike_limit_mib</span>: <span class="s">512</span>
+  <span class="t">batch</span>:
+    <span class="k">send_batch_size</span>: <span class="s">512</span>
+    <span class="k">timeout</span>: <span class="s">5s</span>
+
+<span class="t">exporters</span>:
+  <span class="t">otlphttp/langfuse</span>:
+    <span class="k">endpoint</span>: <span class="s">http://langfuse-web.observability.svc:3000/api/public/otel</span>
+    <span class="k">compression</span>: <span class="s">gzip</span>
+    <span class="t">headers</span>:
+      <span class="k">Authorization</span>: <span class="s">"Bearer ${env:LANGFUSE_SECRET_KEY}"</span>
+      <span class="k">langfuse-project-id</span>: <span class="s">"${env:LANGFUSE_PROJECT_ID}"</span>
+      <span class="k">x-langfuse-ingestion-version</span>: <span class="s">"4"</span>   <span class="c"># v4 实时摄入；缺此头最多延迟 10 分钟</span>
+  <span class="c"># otlphttp/apm: ... 可选第二出口，同一 pipeline 双写</span>
+
+<span class="t">service</span>:
+  <span class="t">pipelines</span>:
+    <span class="t">traces</span>:
+      <span class="k">receivers</span>: [otlp]
+      <span class="k">processors</span>: [memory_limiter, batch]
+      <span class="k">exporters</span>: [otlphttp/langfuse]   <span class="c">#, otlphttp/apm</span></pre>
+  <p class="kv"><b>端点细节：</b>统一端点 <span class="code-inline">/api/public/otel</span>；若 Collector 需要 signal-specific 变量，用 <span class="code-inline">OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=.../api/public/otel/v1/traces</span> 与 <span class="code-inline">OTEL_EXPORTER_OTLP_TRACES_HEADERS</span>。OTLP endpoint 自 <b>v3.22.0</b> 引入，自托管遇到 4xx 先升级版本。</p>
+</section>
+
+<!-- ============ 3 ============ -->
+<section class="card" id="s3">
+  <div class="card-head"><h2><span class="num">3</span>埋点规范：OTel GenAI 语义约定 × Langfuse 属性映射</h2><span class="hint">本节是"技术实现点具体"的核心</span></div>
+  <p class="lead">采用<b>纯 OTel SDK 手工埋点</b>（而非 LangChain callback），因为你要的是 OTel GenAI 埋点，且 LangGraph 图节点、护栏节点、AG-UI 事件都在同一个 OTel context 里，天然形成一棵 trace。Langfuse 用 <span class="code-inline">langfuse.*</span> 命名空间把 span 属性映射到自己的数据模型，<b>该命名空间优先级高于通用 OTel 约定，手工埋点一律推荐用它</b>。</p>
+
+  <h3>3.1 属性传播：最容易踩的坑</h3>
+  <div class="callout warn"><b>Langfuse 的过滤/聚合越来越多地基于 observation 而非 trace。</b>若想按 <span class="code-inline">userId</span> / <span class="code-inline">sessionId</span> / <span class="code-inline">metadata</span> / <span class="code-inline">version</span> / <span class="code-inline">release</span> / <span class="code-inline">tags</span> 过滤聚合，这些属性必须<b>出现在每一个 span 上</b>，只在 root span 上设不够。官方推荐用 <b>Baggage + BaggageSpanProcessor</b> 自动复制；若用 Langfuse SDK 辅助，则用 <span class="code-inline">propagate_attributes()</span> / <span class="code-inline">propagateAttributes()</span>。</div>
+  <div class="callout"><b>安全约束：</b>Baggage 会跨服务边界传播到第三方 API，<b>绝不能放密钥、PII、原始用户输入</b>。只放 <span class="code-inline">thread_id</span>（已脱敏的会话标识）、<span class="code-inline">user_id</span>（内部 ID）、<span class="code-inline">release</span>、<span class="code-inline">environment</span>、<span class="code-inline">tags</span>。</div>
+
+  <h3>3.2 Trace 级属性（设到每个 span）</h3>
+  <div class="table-scroll"><table>
+    <caption>Langfuse 字段 → OTel 属性；多个来源时按列出顺序取第一个</caption>
+    <thead><tr><th>Langfuse 字段</th><th>OTel 属性（推荐 → 兼容）</th><th>本方案取值</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">name</td><td class="mono">langfuse.trace.name / root span 名</td><td class="mono">agent.run</td></tr>
+      <tr><td class="mono">userId</td><td class="mono">langfuse.user.id / user.id</td><td>企业内部 user_id，非邮箱/手机号</td></tr>
+      <tr><td class="mono">sessionId</td><td class="mono">langfuse.session.id / session.id / gen_ai.conversation.id</td><td><b>AG-UI threadId == LangGraph thread_id</b>，三处同一值</td></tr>
+      <tr><td class="mono">release</td><td class="mono">langfuse.release</td><td class="mono">GIT_SHA / 镜像 tag</td></tr>
+      <tr><td class="mono">version</td><td class="mono">langfuse.version</td><td>编排图版本 / prompt 版本，用于 A/B 对比</td></tr>
+      <tr><td class="mono">tags</td><td class="mono">langfuse.trace.tags (string[])</td><td class="mono">["agent","prod","langgraph"]</td></tr>
+      <tr><td class="mono">environment</td><td class="mono">langfuse.environment / deployment.environment(.name)</td><td class="mono">prod / staging</td></tr>
+      <tr><td class="mono">metadata（顶层可过滤）</td><td class="mono">langfuse.trace.metadata.*</td><td>tenant_id、app_id、region 等<b>低敏感</b>维度</td></tr>
+      <tr><td class="mono">public</td><td class="mono">langfuse.trace.public</td><td>企业场景固定 false</td></tr>
+      <tr><td class="mono">input / output</td><td class="mono">langfuse.trace.input / .output（v4 已 deprecated）</td><td><b>不用</b>，改写在 root observation 的 input/output</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>3.3 Observation 级属性（本方案的 span 规范）</h3>
+  <div class="table-scroll"><table>
+    <caption><span class="code-inline">langfuse.observation.type</span> 显式指定永远优先；未指定时由 <span class="code-inline">gen_ai.operation.name</span> 等约定推断，再按 model 属性兜底为 generation，最后才是 span</caption>
+    <thead><tr><th>Langfuse 字段</th><th>OTel 属性</th><th>方案约定</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">type</td><td class="mono">langfuse.observation.type</td><td><b>可用值含 guardrail / evaluator</b>（还有 span, generation, event, embedding, agent, tool, chain, retriever）。护栏 span 显式设 <span class="code-inline">guardrail</span>，eval 设 <span class="code-inline">evaluator</span></td></tr>
+      <tr><td class="mono">level</td><td class="mono">langfuse.observation.level / span.status.code 推断</td><td>DEBUG / DEFAULT / WARNING / ERROR；<b>block、rewrite、tool 拒绝一律 WARNING 或 ERROR</b></td></tr>
+      <tr><td class="mono">statusMessage</td><td class="mono">langfuse.observation.status_message</td><td>拦截原因、规则 ID、错误摘要</td></tr>
+      <tr><td class="mono">input</td><td class="mono">langfuse.observation.input（JSON string，优先级最高）<br>gen_ai.input.messages / gen_ai.prompt / gen_ai.tool.call.arguments</td><td>统一走 <span class="code-inline">langfuse.observation.input</span>，写入前脱敏</td></tr>
+      <tr><td class="mono">output</td><td class="mono">langfuse.observation.output（JSON string，优先级最高）<br>gen_ai.output.messages / gen_ai.completion / gen_ai.tool.call.result</td><td>统一走 <span class="code-inline">langfuse.observation.output</span></td></tr>
+      <tr><td class="mono">model</td><td class="mono">langfuse.observation.model.name / gen_ai.request.model / gen_ai.response.model</td><td>generation span 必填，用于成本与漂移分析</td></tr>
+      <tr><td class="mono">usage</td><td class="mono">langfuse.observation.usage_details（JSON string）/ gen_ai.usage.*</td><td class="mono">{"input":N,"output":N,"total":N}</td></tr>
+      <tr><td class="mono">cost</td><td class="mono">langfuse.observation.cost_details（JSON string）/ gen_ai.usage.cost</td><td class="mono">{"total":0.0123}</td></tr>
+      <tr><td class="mono">modelParameters</td><td class="mono">langfuse.observation.model.parameters（JSON string）/ gen_ai.request.*</td><td>temperature、top_p、max_tokens</td></tr>
+      <tr><td class="mono">prompt</td><td class="mono">langfuse.observation.prompt.name / .version</td><td>若用 Langfuse 托管 prompt 则关联版本</td></tr>
+      <tr><td class="mono">completionStartTime</td><td class="mono">langfuse.observation.completion_start_time（ISO 8601）</td><td>用于拆分 TTFT / 生成耗时</td></tr>
+      <tr><td class="mono">metadata（顶层可过滤）</td><td class="mono">langfuse.observation.metadata.*</td><td><b>护栏决策字段必须写这里</b>，否则进 catch-all 不可查</td></tr>
+    </tbody>
+  </table></div>
+  <div class="callout warn"><b>Metadata 映射规则（决定能不能查）：</b>未加前缀的普通 OTel 属性会落到 <span class="code-inline">metadata.attributes</span> 这个 catch-all，Resource 属性落到 <span class="code-inline">metadata.resourceAttributes</span>，<b>二者都不可直接过滤</b>。只有 <span class="code-inline">langfuse.trace.metadata.X</span> 或 <span class="code-inline">langfuse.observation.metadata.X</span> 才映射为顶层可过滤的 <span class="code-inline">metadata.X</span>。因此护栏的 <span class="code-inline">rail</span>、<span class="code-inline">action</span>、<span class="code-inline">rule_id</span> 必须双写：span event 用于时间线，<span class="code-inline">metadata.*</span> 用于聚合。<br>另：键路径含 <span class="code-inline">__proto__</span> / <span class="code-inline">constructor</span> / <span class="code-inline">prototype</span> 的属性会被静默丢弃（防原型污染），注意别把用户输入直接当属性键。</div>
+
+  <h3>3.4 本项目的 span 命名与类型约定</h3>
+  <div class="table-scroll"><table>
+    <caption>OTel GenAI 语义约定仍为 Development 且已迁至独立仓库，因此以 <span class="code-inline">gen_ai.*</span> 表达语义、以 <span class="code-inline">langfuse.observation.*</span> 锁定落库字段</caption>
+    <thead><tr><th>span 名</th><th>observation.type</th><th>关键属性</th><th>落点用途</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">agent.run（root）</td><td><span class="tag tg-core">agent</span></td><td>trace 级全套 + input/output</td><td>一次 AG-UI run = 一条 trace</td></tr>
+      <tr><td class="mono">invoke_agent</td><td><span class="tag tg-core">agent</span></td><td class="mono">gen_ai.operation.name=invoke_agent, gen_ai.agent.name</td><td>LangGraph 图执行轨迹、轮次</td></tr>
+      <tr><td class="mono">chat {model}</td><td><span class="tag tg-core">generation</span></td><td>model / usage_details / cost_details / model.parameters</td><td>token、成本、TTFT、模型漂移</td></tr>
+      <tr><td class="mono">execute_tool {name}</td><td><span class="tag tg-core">tool</span></td><td class="mono">gen_ai.tool.name, gen_ai.tool.call.id, .arguments, .result</td><td>工具调用链与参数审计</td></tr>
+      <tr><td class="mono">retrieve</td><td><span class="tag tg-core">retriever</span></td><td>doc 来源白名单、相关性分</td><td>RAG 污染定位</td></tr>
+      <tr><td class="mono">guardrail.{rail}</td><td><span class="tag tg-guard">guardrail</span></td><td class="mono">metadata.rail / .action / .rule_id / .score / .latency_ms</td><td><b>决策即证据</b>：拦截率、误拦率</td></tr>
+      <tr><td class="mono">interrupt.wait_human</td><td><span class="tag tg-warn">event</span></td><td>审批人（内部 ID）、decision、timeout</td><td>HITL 审计，超时视为拒绝</td></tr>
+      <tr><td class="mono">eval.{name}</td><td><span class="tag tg-obs">evaluator</span></td><td>dataset / item / score / assertion</td><td>离线回归与 CI 门禁</td></tr>
+    </tbody>
+  </table></div>
+  <p class="kv"><b>每个 guardrail span 都 <span class="code-inline">add_event("guardrail.decision", {...})</span>：</b><span class="code-inline">rail</span>(input/retrieval/tool/output)、<span class="code-inline">action</span>(pass/block/rewrite/escalate)、<span class="code-inline">rule_id</span>、<span class="code-inline">score</span>、<span class="code-inline">latency_ms</span>、<span class="code-inline">policy_version</span>。同一份内容再写一份到 <span class="code-inline">langfuse.observation.metadata.*</span>，保证可过滤聚合。</p>
+</section>
+
+<!-- ============ 4 ============ -->
+<section class="card" id="s4">
+  <div class="card-head"><h2><span class="num">4</span>图 2 · 单次请求全链路流程图（决策即证据）</h2><span class="hint">①→⑦ 请求顺序 · 虚线为旁路观测</span></div>
+  <div class="diagram-wrap">
+  <svg class="arch" viewBox="0 0 1240 880" role="img" aria-label="单次请求全链路与护栏决策证据流程图">
+    <defs>
+      <marker id="b_ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#6b7a90"/></marker>
+      <marker id="b_ap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#4a3fa8"/></marker>
+      <marker id="b_aa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#b45309"/></marker>
+    </defs>
+    <text x="30" y="30" font-size="13.5" font-weight="700" fill="#46566d">左：请求主路径（同步 · fail-closed）　　中：Langfuse observation 落点　　右：旁路导出（异步 · fail-open）</text>
+
+    <!-- 主链路 -->
+    <g>
+      <rect x="40" y="48" width="260" height="52" rx="14" fill="#eef2f7" stroke="#c9d3e0"/>
+      <text x="170" y="72" text-anchor="middle" font-size="13.5" font-weight="700" fill="#122033">AG-UI RUN_STARTED</text>
+      <text x="170" y="90" text-anchor="middle" font-size="11" fill="#5b6b80">threadId / runId / traceparent</text>
+
+      <rect x="40" y="128" width="260" height="60" rx="12" fill="#e7f5ef" stroke="#8fd0b8"/>
+      <text x="170" y="152" text-anchor="middle" font-size="14" font-weight="700" fill="#0b5f4a">① Input Guardrails</text>
+      <text x="170" y="172" text-anchor="middle" font-size="11.2" fill="#3d6b5c">注入检测 · PII 脱敏 · 话题边界</text>
+
+      <rect x="40" y="216" width="260" height="60" rx="12" fill="#e7f5ef" stroke="#8fd0b8"/>
+      <text x="170" y="240" text-anchor="middle" font-size="14" font-weight="700" fill="#0b5f4a">② Retrieval Guardrails</text>
+      <text x="170" y="260" text-anchor="middle" font-size="11.2" fill="#3d6b5c">来源白名单 · 污染片段隔离</text>
+
+      <rect x="40" y="304" width="260" height="72" rx="14" fill="#eaf0fa" stroke="#a9c0e4"/>
+      <text x="170" y="330" text-anchor="middle" font-size="15" font-weight="700" fill="#1f3a6e">③ LangGraph 推理</text>
+      <text x="170" y="351" text-anchor="middle" font-size="11.2" fill="#47608f">invoke_agent ⇄ chat / execute_tool</text>
+      <text x="170" y="367" text-anchor="middle" font-size="11.2" fill="#47608f">recursion_limit · 轨迹</text>
+
+      <rect x="40" y="404" width="260" height="60" rx="12" fill="#e7f5ef" stroke="#8fd0b8"/>
+      <text x="170" y="428" text-anchor="middle" font-size="14" font-weight="700" fill="#0b5f4a">④ Tool Guardrails</text>
+      <text x="170" y="448" text-anchor="middle" font-size="11.2" fill="#3d6b5c">schema · 权限 · 金额/数量阈值</text>
+
+      <rect x="40" y="492" width="260" height="60" rx="12" fill="#e7f5ef" stroke="#8fd0b8"/>
+      <text x="170" y="516" text-anchor="middle" font-size="14" font-weight="700" fill="#0b5f4a">⑤ Output Guardrails</text>
+      <text x="170" y="536" text-anchor="middle" font-size="11.2" fill="#3d6b5c">安全 · grounding · 泄密</text>
+
+      <rect x="40" y="580" width="260" height="52" rx="14" fill="#eef2f7" stroke="#c9d3e0"/>
+      <text x="170" y="604" text-anchor="middle" font-size="13.5" font-weight="700" fill="#122033">AG-UI RUN_FINISHED ⑦</text>
+      <text x="170" y="622" text-anchor="middle" font-size="11" fill="#5b6b80">交付用户</text>
+    </g>
+    <path d="M170 100 V128 M170 188 V216 M170 276 V304 M170 376 V404 M170 464 V492 M170 552 V580" fill="none" stroke="#6b7a90" stroke-width="2.4" marker-end="url(#b_ar)"/>
+
+    <!-- 拒绝分支 -->
+    <rect x="330" y="134" width="150" height="46" rx="10" fill="#fff4e0" stroke="#f0c27a"/>
+    <text x="405" y="153" text-anchor="middle" font-size="12" font-weight="700" fill="#8a4a08">block / rewrite</text>
+    <text x="405" y="170" text-anchor="middle" font-size="10.5" fill="#9a6a2c">拒答或脱敏后放行</text>
+    <path d="M300 158 H330" fill="none" stroke="#b45309" stroke-width="2" stroke-dasharray="5 5" marker-end="url(#b_aa)"/>
+
+    <!-- HITL -->
+    <rect x="330" y="410" width="150" height="48" rx="10" fill="#fff4e0" stroke="#f0c27a"/>
+    <text x="405" y="430" text-anchor="middle" font-size="12" font-weight="700" fill="#8a4a08">超阈值 → HITL</text>
+    <text x="405" y="447" text-anchor="middle" font-size="10.5" fill="#9a6a2c">interrupt 暂停 / 超时即拒</text>
+    <path d="M300 434 H330" fill="none" stroke="#b45309" stroke-width="2" stroke-dasharray="5 5" marker-end="url(#b_aa)"/>
+
+    <!-- 中间：observation 落点 -->
+    <rect x="510" y="48" width="330" height="584" rx="16" fill="#fafbfd" stroke="#d7dee9"/>
+    <text x="530" y="76" font-size="15" font-weight="700" fill="#1f3a6e">一条 trace 的 observation 树</text>
+    <text x="530" y="96" font-size="11.5" fill="#5b6b80">根 span = agent.run；threadId → session.id 传播到每个 span</text>
+    <line x1="528" y1="108" x2="822" y2="108" stroke="#e1e8f2"/>
+
+    <g font-size="12" fill="#33445c" font-family="ui-monospace,Menlo,Consolas,monospace">
+      <text x="530" y="134">agent.run            <tspan fill="#1f3a6e">[agent]</tspan></text>
+      <text x="546" y="162">└ guardrail.input   <tspan fill="#0d7a5f">[guardrail]</tspan></text>
+      <text x="562" y="190">◆ guardrail.decision  action=pass</text>
+      <text x="546" y="218">└ guardrail.retrieval <tspan fill="#0d7a5f">[guardrail]</tspan></text>
+      <text x="562" y="246">◆ guardrail.decision  action=filter</text>
+      <text x="546" y="274">└ invoke_agent      <tspan fill="#1f3a6e">[agent]</tspan></text>
+      <text x="562" y="302">├ chat {model}     <tspan fill="#1f3a6e">[generation]</tspan></text>
+      <text x="562" y="330">│  usage_details / cost_details</text>
+      <text x="562" y="358">└ execute_tool {name} <tspan fill="#1f3a6e">[tool]</tspan></text>
+      <text x="562" y="386">   gen_ai.tool.call.arguments / .result</text>
+      <text x="546" y="414">└ guardrail.tool     <tspan fill="#0d7a5f">[guardrail]</tspan></text>
+      <text x="562" y="442">◆ decision  action=escalate</text>
+      <text x="562" y="470">└ interrupt.wait_human <tspan fill="#b45309">[event]</tspan></text>
+      <text x="546" y="498">└ guardrail.output   <tspan fill="#0d7a5f">[guardrail]</tspan></text>
+      <text x="562" y="526">◆ decision  action=pass</text>
+    </g>
+    <line x1="528" y1="546" x2="822" y2="546" stroke="#e1e8f2"/>
+    <text x="530" y="570" font-size="11.8" fill="#33445c">◆ = span event（时间线证据）</text>
+    <text x="530" y="590" font-size="11.8" fill="#33445c">同字段双写 langfuse.observation.metadata.* → 可聚合</text>
+    <text x="530" y="612" font-size="11.8" fill="#b45309">block / rewrite / 拒绝 → level=WARNING|ERROR</text>
+
+    <!-- 右侧：导出与落库 -->
+    <rect x="870" y="48" width="340" height="584" rx="16" fill="#f6f4fd" stroke="#b8aeea"/>
+    <text x="890" y="76" font-size="15" font-weight="700" fill="#3b2f8f">旁路导出与落库</text>
+    <text x="890" y="96" font-size="11.5" fill="#6b62a8">异步 · 可采样 · fail-open</text>
+    <line x1="888" y1="108" x2="1192" y2="108" stroke="#ddd6f5"/>
+
+    <rect x="888" y="122" width="302" height="98" rx="10" fill="#fff" stroke="#dcd6f4"/>
+    <text x="904" y="146" font-size="13" font-weight="700" fill="#3b2f8f">① BatchSpanProcessor</text>
+    <text x="904" y="168" font-size="11.3" fill="#43506a">应用内异步批量，不进主路径</text>
+    <text x="904" y="188" font-size="11.3" fill="#43506a">客户端脱敏 SpanProcessor 先改写</text>
+    <text x="904" y="208" font-size="11.3" fill="#43506a">观测失败不影响业务</text>
+
+    <rect x="888" y="234" width="302" height="98" rx="10" fill="#fff" stroke="#dcd6f4"/>
+    <text x="904" y="258" font-size="13" font-weight="700" fill="#3b2f8f">② OTel Collector</text>
+    <text x="904" y="280" font-size="11.3" fill="#43506a">memory_limiter + batch</text>
+    <text x="904" y="300" font-size="11.3" fill="#43506a">otlphttp → /api/public/otel</text>
+    <text x="904" y="320" font-size="11.3" fill="#43506a">Bearer + project-id + v4 header</text>
+
+    <rect x="888" y="346" width="302" height="112" rx="10" fill="#fff" stroke="#dcd6f4"/>
+    <text x="904" y="370" font-size="13" font-weight="700" fill="#3b2f8f">③ Langfuse 摄入</text>
+    <text x="904" y="392" font-size="11.3" fill="#43506a">Web → S3（原始事件）→ Redis 队列</text>
+    <text x="904" y="412" font-size="11.3" fill="#43506a">Worker → masking → ClickHouse</text>
+    <text x="904" y="432" font-size="11.3" fill="#43506a">trace / observations / scores</text>
+    <text x="904" y="450" font-size="11.3" fill="#b45309">S3 阶段尚未脱敏 → 客户端脱敏不可省</text>
+
+    <rect x="888" y="472" width="302" height="140" rx="10" fill="#fff" stroke="#dcd6f4"/>
+    <text x="904" y="496" font-size="13" font-weight="700" fill="#3b2f8f">④ 可查询的证据</text>
+    <text x="904" y="518" font-size="11.3" fill="#43506a">拦截率 / 误拦率（按 rule_id 聚合）</text>
+    <text x="904" y="538" font-size="11.3" fill="#43506a">p50/p99 延迟 · token · 成本</text>
+    <text x="904" y="558" font-size="11.3" fill="#43506a">按 session.id 回放完整轨迹</text>
+    <text x="904" y="578" font-size="11.3" fill="#43506a">按 release/version 对比护栏策略</text>
+    <text x="904" y="598" font-size="11.3" fill="#43506a">Scores：用户采纳/拒绝反馈</text>
+
+    <path d="M840 158 H870 M840 254 H870 M840 340 H870 M840 434 H870 M840 520 H870" fill="none" stroke="#4a3fa8" stroke-width="1.8" stroke-dasharray="4 7" marker-end="url(#b_ap)"/>
+    <text x="846" y="654" font-size="11.5" font-weight="600" fill="#4a3fa8">每个 span / event 都旁路发一份</text>
+
+    <!-- 底部说明 -->
+    <rect x="40" y="660" width="1170" height="192" rx="14" fill="#f7f9fc" stroke="#e3e9f1"/>
+    <text x="60" y="688" font-size="14" font-weight="700" fill="#122033">链路中的三条硬规则</text>
+    <text x="60" y="714" font-size="12.4" fill="#33445c">• <tspan font-weight="700">阻断只发生在绿色节点</tspan>：Input/Retrieval/Tool/Output Rail 与 HITL 同步内联，命中即 fail-closed；紫色旁路永远不许改请求结果。</text>
+    <text x="60" y="738" font-size="12.4" fill="#33445c">• <tspan font-weight="700">不可逆副作用优先</tspan>：④ 之后涉及写操作/对外通道时，Tool Rail + HITL 是硬例外，不允许"先观测后补护栏"。</text>
+    <text x="60" y="762" font-size="12.4" fill="#33445c">• <tspan font-weight="700">决策即证据</tspan>：每次通过/拒绝/改写都写 span event + metadata.*，否则无法计算误拦率、无法标定阈值、无法审计。</text>
+    <text x="60" y="790" font-size="12.4" fill="#33445c">• <tspan font-weight="700">上下文贯通</tspan>：AG-UI threadId = LangGraph thread_id = langfuse.session.id；W3C traceparent 由前端注入、后端 extract，前端事件与后端 span 落在同一 trace。</text>
+    <text x="60" y="816" font-size="12.4" fill="#33445c">• <tspan font-weight="700">失败策略</tspan>：护栏自身异常按 fail-closed 拒答（宁可不答不可错答）；观测链路异常按 fail-open 丢弃 span 并告警（宁可少一条 trace 不可阻塞业务）。</text>
+    <text x="60" y="840" font-size="12.4" fill="#33445c">• <tspan font-weight="700">Langfuse 容错</tspan>：非标准/不完整 OTLP span 不拒绝而是改写（补时间戳、显式 type 优先）；但每个 span 都应主动带上 start/end 时间。</text>
+  </svg>
+  </div>
+</section>
+
+<!-- ============ 5 ============ -->
+<section class="card" id="s5">
+  <div class="card-head"><h2><span class="num">5</span>代码骨架：从初始化到 LangGraph / AG-UI 接线</h2><span class="hint">Python 侧纯 OTel SDK；TS 侧只做 trace context 传播</span></div>
+
+  <h3>5.1 OTel 初始化（应用进程启动时一次）</h3>
+<pre><span class="c"># observability/otel_setup.py</span>
+<span class="t">from</span> opentelemetry <span class="t">import</span> trace
+<span class="t">from</span> opentelemetry.sdk.resources <span class="t">import</span> Resource
+<span class="t">from</span> opentelemetry.sdk.trace <span class="t">import</span> TracerProvider
+<span class="t">from</span> opentelemetry.sdk.trace.export <span class="t">import</span> BatchSpanProcessor
+<span class="t">from</span> opentelemetry.exporter.otlp.proto.http.trace_exporter <span class="t">import</span> OTLPSpanExporter
+<span class="t">from</span> opentelemetry.processor.baggage <span class="t">import</span> BaggageSpanProcessor  <span class="c"># opentelemetry-processor-baggage</span>
+
+<span class="t">def</span> init_otel(git_sha: str, env: str):
+    provider = TracerProvider(resource=Resource.create({
+        <span class="s">"service.name"</span>: <span class="s">"agent-service"</span>,
+        <span class="s">"deployment.environment.name"</span>: env,
+        <span class="s">"service.version"</span>: git_sha,
+    }))
+    <span class="c"># ① 把 baggage 复制到每个 span —— Langfuse 过滤聚合的前提</span>
+    provider.add_span_processor(BaggageSpanProcessor())
+    <span class="c"># ② 客户端脱敏：在导出前改写 attributes，敏感数据不出应用</span>
+    provider.add_span_processor(RedactingSpanProcessor())
+    <span class="c"># ③ 异步批量导出到 Collector（应用不持有 Langfuse 凭据）</span>
+    provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(
+        endpoint=<span class="s">"http://otel-collector.observability.svc:4318/v1/traces"</span>,
+        timeout=10,
+    ), max_queue_size=4096, schedule_delay_millis=2000))
+    trace.set_tracer_provider(provider)
+    <span class="t">return</span> trace.get_tracer(<span class="s">"agent-service"</span>, git_sha)
+
+tracer = init_otel(GIT_SHA, <span class="s">"prod"</span>)</pre>
+
+  <h3>5.2 上下文绑定：threadId 贯通 + W3C trace 传播</h3>
+<pre><span class="c"># 请求入口（AG-UI Runtime / FastAPI 中间件）</span>
+<span class="t">from</span> opentelemetry <span class="t">import</span> baggage, context
+<span class="t">from</span> opentelemetry.propagate <span class="t">import</span> extract
+<span class="t">from</span> opentelemetry.trace.propagation.tracecontext <span class="t">import</span> TraceContextTextMapPropagator
+
+<span class="t">def</span> bind_request_context(headers: dict, thread_id: str, user_id: str, release: str):
+    <span class="c"># 前端注入 traceparent，使 AG-UI run 与 LangGraph span 属于同一 trace</span>
+    parent_ctx = TraceContextTextMapPropagator().extract(carrier=headers)
+    token_ctx = context.attach(parent_ctx)
+    ctx = baggage.set_baggage(<span class="s">"langfuse.session.id"</span>, thread_id)       <span class="c"># = AG-UI threadId = checkpointer thread_id</span>
+    ctx = baggage.set_baggage(<span class="s">"langfuse.user.id"</span>, user_id, context=ctx)  <span class="c"># 内部 ID，不是 PII</span>
+    ctx = baggage.set_baggage(<span class="s">"langfuse.release"</span>, release, context=ctx)
+    ctx = baggage.set_baggage(<span class="s">"langfuse.environment"</span>, <span class="s">"prod"</span>, context=ctx)
+    ctx = baggage.set_baggage(<span class="s">"langfuse.trace.tags"</span>, <span class="s">"agent,prod,langgraph"</span>, context=ctx)
+    <span class="c"># 注意：baggage 绝不放入密钥、PII、原始用户输入（会跨服务边界传播）</span>
+    token_bag = context.attach(ctx)
+    <span class="t">return</span> token_bag, token_ctx</pre>
+<pre><span class="c">// 前端侧：CopilotKit AG-UI run 发起时注入 W3C Trace Context</span>
+<span class="t">const</span> traceparent = makeTraceparent(); <span class="c">// 00-<32hex traceId>-<16hex spanId>-01</span>
+fetch(<span class="s">"/api/agent"</span>, {
+  method: <span class="s">"POST"</span>,
+  headers: { <span class="s">"Content-Type"</span>: <span class="s">"application/json"</span>, <span class="s">"traceparent"</span>: traceparent,
+             <span class="s">"X-AG-UI-Thread-Id"</span>: threadId, <span class="s">"X-AG-UI-Run-Id"</span>: runId },
+  body: JSON.stringify({ messages, threadId, runId })
+});
+<span class="c">// AG-UI 事件（RUN_STARTED / TEXT_MESSAGE_* / TOOL_CALL_* / RUN_FINISHED / RUN_ERROR）</span>
+<span class="c">// 也作为 span event 记录：用户停顿、打断、重试、采纳/拒绝 → 写 Langfuse Scores</span></pre>
+
+  <h3>5.3 护栏节点：决策即证据（核心模式）</h3>
+<pre><span class="c"># guardrails/nodes.py —— 所有 Rail 共用一个装饰器/上下文管理器</span>
+<span class="t">import</span> json, time
+<span class="t">from</span> opentelemetry.trace <span class="t">import</span> Status, StatusCode
+
+<span class="t">def</span> rail_span(rail: str, payload: dict):
+    <span class="t">return</span> tracer.start_as_current_span(<span class="s">f"guardrail.{rail}"</span>)
+
+<span class="t">def</span> emit_decision(span, rail, action, rule_id, score, latency_ms, policy_version):
+    decision = {<span class="s">"rail"</span>: rail, <span class="s">"action"</span>: action, <span class="s">"rule_id"</span>: rule_id,
+                <span class="s">"score"</span>: score, <span class="s">"latency_ms"</span>: latency_ms,
+                <span class="s">"policy_version"</span>: policy_version}
+    <span class="c"># ① 时间线证据</span>
+    span.add_event(<span class="s">"guardrail.decision"</span>, decision)
+    <span class="c"># ② 可过滤聚合（未加前缀会掉进 metadata.attributes catch-all，查不了）</span>
+    <span class="t">for</span> k, v <span class="t">in</span> decision.items():
+        span.set_attribute(<span class="s">f"langfuse.observation.metadata.{k}"</span>, str(v))
+    span.set_attribute(<span class="s">"langfuse.observation.type"</span>, <span class="s">"guardrail"</span>)
+    <span class="t">if</span> action <span class="t">in</span> (<span class="s">"block"</span>, <span class="s">"rewrite"</span>, <span class="s">"escalate"</span>):
+        span.set_attribute(<span class="s">"langfuse.observation.level"</span>, <span class="s">"WARNING"</span>)
+        span.set_attribute(<span class="s">"langfuse.observation.status_message"</span>, <span class="s">f"{rail}:{action}:{rule_id}"</span>)
+    <span class="t">return</span> decision
+
+<span class="t">def</span> input_guardrail(state):
+    <span class="t">with</span> rail_span(<span class="s">"input"</span>, state) <span class="t">as</span> span:
+        span.set_attribute(<span class="s">"langfuse.trace.name"</span>, <span class="s">"agent.run"</span>)
+        span.set_attribute(<span class="s">"langfuse.observation.input"</span>, json.dumps(redact(state[<span class="s">"input"</span>])))
+        t0 = time.perf_counter()
+        decision = run_input_rail(state[<span class="s">"input"</span>])   <span class="c"># 注入检测 / PII / 话题边界</span>
+        emit_decision(span, <span class="s">"input"</span>, decision.action, decision.rule_id,
+                      decision.score, (time.perf_counter()-t0)*1000, POLICY_VERSION)
+        span.set_attribute(<span class="s">"langfuse.observation.output"</span>, json.dumps(decision.as_dict()))
+        <span class="t">if</span> decision.action == <span class="s">"block"</span>:
+            <span class="t">return</span> {<span class="s">"blocked"</span>: <span class="t">True</span>, <span class="s">"reason"</span>: decision.rule_id}  <span class="c"># fail-closed</span>
+        <span class="t">return</span> {<span class="s">"input"</span>: decision.rewritten_or_original, <span class="s">"blocked"</span>: <span class="t">False</span>}</pre>
+
+  <h3>5.4 LangGraph 图的接入点（护栏是节点，观测是旁路）</h3>
+<pre><span class="c"># graph.py —— 见 agent-implementation-guide.md 第 5/9 节的父图/子图与 HITL 结构</span>
+<span class="t">from</span> langgraph.graph <span class="t">import</span> StateGraph, START, END
+<span class="t">from</span> langgraph.types <span class="t">import</span> interrupt, Command
+<span class="t">from</span> langgraph.checkpoint.postgres <span class="t">import</span> PostgresSaver
+
+<span class="t">def</span> guarded_tools(state):
+    last = state[<span class="s">"messages"</span>][-1]
+    <span class="t">with</span> tracer.start_as_current_span(<span class="s">"guardrail.tool"</span>) <span class="t">as</span> span:
+        verdict = validate_tool_calls(last.tool_calls)   <span class="c"># schema / 权限 / 金额阈值</span>
+        emit_decision(span, <span class="s">"tool"</span>, verdict.action, verdict.rule_id,
+                      verdict.score, verdict.latency_ms, POLICY_VERSION)
+        <span class="t">if</span> verdict.action == <span class="s">"block"</span>:
+            <span class="t">return</span> {<span class="s">"messages"</span>: [ToolMessage(<span class="s">"工具调用被护栏拒绝"</span>,
+                                          tool_call_id=last.tool_calls[0][<span class="s">"id"</span>])]}
+        <span class="t">if</span> verdict.action == <span class="s">"escalate"</span>:        <span class="c"># 硬例外：不可逆副作用</span>
+            <span class="t">with</span> tracer.start_as_current_span(<span class="s">"interrupt.wait_human"</span>) <span class="t">as</span> hs:
+                hs.set_attribute(<span class="s">"langfuse.observation.type"</span>, <span class="s">"event"</span>)
+                decision = interrupt({<span class="s">"tool_calls"</span>: last.tool_calls, <span class="s">"question"</span>: <span class="s">"是否执行？"</span>})
+                hs.add_event(<span class="s">"hitl.decision"</span>, {<span class="s">"decision"</span>: decision, <span class="s">"timeout"</span>: <span class="s">"reject"</span>})
+            <span class="t">if</span> decision != <span class="s">"approve"</span>:
+                <span class="t">return</span> {<span class="s">"messages"</span>: [ToolMessage(<span class="s">"用户/审批人拒绝执行"</span>,
+                                              tool_call_id=last.tool_calls[0][<span class="s">"id"</span>])]}
+        <span class="t">return</span> ToolNode(tools).invoke(state)
+
+b = StateGraph(AgentState)
+b.add_node(<span class="s">"input_rail"</span>, input_guardrail)
+b.add_node(<span class="s">"agent"</span>, call_model)          <span class="c"># 内部包 invoke_agent / chat / execute_tool span</span>
+b.add_node(<span class="s">"tools"</span>, guarded_tools)
+b.add_node(<span class="s">"output_rail"</span>, output_guardrail)
+b.add_edge(START, <span class="s">"input_rail"</span>)
+b.add_conditional_edges(<span class="s">"input_rail"</span>, <span class="t">lambda</span> s: END <span class="t">if</span> s.get(<span class="s">"blocked"</span>) <span class="t">else</span> <span class="s">"agent"</span>)
+b.add_conditional_edges(<span class="s">"agent"</span>, should_continue)
+b.add_edge(<span class="s">"tools"</span>, <span class="s">"agent"</span>)
+b.add_edge(<span class="s">"agent"</span>, <span class="s">"output_rail"</span>)      <span class="c"># should_continue 指向 END 时改接 output_rail</span>
+b.add_edge(<span class="s">"output_rail"</span>, END)
+graph = b.compile(checkpointer=PostgresSaver(...), recursion_limit=20)
+
+config = {<span class="s">"configurable"</span>: {<span class="s">"thread_id"</span>: thread_id}}   <span class="c"># 与 langfuse.session.id 同值</span></pre>
+  <p class="kv"><b>execute_tool / chat 的 span 由 <span class="code-inline">call_model</span> 与 ToolNode 内部包裹：</b>tool span 设 <span class="code-inline">gen_ai.operation.name=execute_tool</span>、<span class="code-inline">gen_ai.tool.name</span>、<span class="code-inline">gen_ai.tool.call.id</span>、<span class="code-inline">gen_ai.tool.call.arguments</span>（脱敏后）、<span class="code-inline">gen_ai.tool.call.result</span>；generation span 设 model / usage_details / cost_details / completion_start_time。工具报错回填成 error 消息而非抛异常，并在 span 上记 level=ERROR。</p>
+</section>
+
+<!-- ============ 6 ============ -->
+<section class="card" id="s6">
+  <div class="card-head"><h2><span class="num">6</span>图 3 · 控制回路：从证据到护栏阈值</h2><span class="hint">Observability 先行的价值在这里兑现</span></div>
+  <div class="diagram-wrap">
+  <svg class="arch" viewBox="0 0 1240 640" role="img" aria-label="控制回路与离线评估闭环流程图">
+    <defs><marker id="c_ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#4a3fa8"/></marker></defs>
+    <text x="30" y="30" font-size="13.5" font-weight="700" fill="#46566d">紫色回线 = 控制回路：护栏的质量是观测能力的函数</text>
+
+    <rect x="40" y="60" width="220" height="92" rx="13" fill="#e7f5ef" stroke="#8fd0b8"/>
+    <text x="150" y="90" text-anchor="middle" font-size="14" font-weight="700" fill="#0b5f4a">线上 Guardrails</text>
+    <text x="150" y="112" text-anchor="middle" font-size="11.3" fill="#3d6b5c">同步内联 · fail-closed</text>
+    <text x="150" y="132" text-anchor="middle" font-size="11.3" fill="#3d6b5c">policy_version = vN</text>
+
+    <rect x="300" y="60" width="220" height="92" rx="13" fill="#f1eefc" stroke="#b8aeea"/>
+    <text x="410" y="90" text-anchor="middle" font-size="14" font-weight="700" fill="#3b2f8f">决策即证据</text>
+    <text x="410" y="112" text-anchor="middle" font-size="11.3" fill="#5a5190">span event + metadata.*</text>
+    <text x="410" y="132" text-anchor="middle" font-size="11.3" fill="#5a5190">pass / block / rewrite 全留痕</text>
+
+    <rect x="560" y="60" width="220" height="92" rx="13" fill="#f1eefc" stroke="#b8aeea"/>
+    <text x="670" y="90" text-anchor="middle" font-size="14" font-weight="700" fill="#3b2f8f">Metrics 与告警</text>
+    <text x="670" y="112" text-anchor="middle" font-size="11.3" fill="#5a5190">拦截率 / 误拦率 / 漏拦率</text>
+    <text x="670" y="132" text-anchor="middle" font-size="11.3" fill="#5a5190">p50/p99 · token · 成本</text>
+
+    <rect x="820" y="60" width="220" height="92" rx="13" fill="#f1eefc" stroke="#b8aeea"/>
+    <text x="930" y="90" text-anchor="middle" font-size="14" font-weight="700" fill="#3b2f8f">回归集 / Datasets</text>
+    <text x="930" y="112" text-anchor="middle" font-size="11.3" fill="#5a5190">从真实误拦/漏拦 trace 采样</text>
+    <text x="930" y="132" text-anchor="middle" font-size="11.3" fill="#5a5190">trace 按 session.id 回放</text>
+
+    <path d="M260 106 H300 M520 106 H560 M780 106 H820" fill="none" stroke="#4a3fa8" stroke-width="2.4" marker-end="url(#c_ar)"/>
+
+    <rect x="820" y="220" width="220" height="112" rx="13" fill="#fafbfd" stroke="#d7dee9"/>
+    <text x="840" y="246" font-size="13.5" font-weight="700" fill="#1f3a6e">离线 Eval（分层）</text>
+    <text x="840" y="270" font-size="11.5" fill="#33445c">① 确定性断言：毫秒级、CI 门禁</text>
+    <text x="840" y="290" font-size="11.5" fill="#33445c">② 启发式打分：格式/口径/字段</text>
+    <text x="840" y="310" font-size="11.5" fill="#33445c">③ LLM judge：仅主观维度、采样</text>
+    <text x="840" y="324" font-size="11" fill="#7a8aa0">线上采样 judge 只告警/降级，不阻断</text>
+
+    <rect x="560" y="220" width="220" height="112" rx="13" fill="#fafbfd" stroke="#d7dee9"/>
+    <text x="580" y="246" font-size="13.5" font-weight="700" fill="#1f3a6e">定位根因</text>
+    <text x="580" y="270" font-size="11.5" fill="#33445c">按 rule_id 聚合误拦/漏拦</text>
+    <text x="580" y="290" font-size="11.5" fill="#33445c">按 release/version 对比策略</text>
+    <text x="580" y="310" font-size="11.5" fill="#33445c">按 model 看漂移、按 tool 看越权</text>
+
+    <rect x="300" y="220" width="220" height="112" rx="13" fill="#fff4e0" stroke="#f0c27a"/>
+    <text x="320" y="246" font-size="13.5" font-weight="700" fill="#8a4a08">调规则与阈值</text>
+    <text x="320" y="270" font-size="11.5" fill="#7a5424">改 rail 规则 / 阈值 / 白名单</text>
+    <text x="320" y="290" font-size="11.5" fill="#7a5424">输出规范化话术与 schema</text>
+    <text x="320" y="310" font-size="11.5" fill="#7a5424">POLICY_VERSION → vN+1</text>
+
+    <rect x="40" y="220" width="220" height="112" rx="13" fill="#eaf0fa" stroke="#a9c0e4"/>
+    <text x="60" y="246" font-size="13.5" font-weight="700" fill="#1f3a6e">CI 回归门禁</text>
+    <text x="60" y="270" font-size="11.5" fill="#47608f">回放回归集 → 断言全过</text>
+    <text x="60" y="290" font-size="11.5" fill="#47608f">误拦率不超过基线</text>
+    <text x="60" y="310" font-size="11.5" fill="#47608f">通过才允许发布</text>
+
+    <path d="M930 152 V220 M820 276 H780 M560 276 H520 M300 276 H260" fill="none" stroke="#4a3fa8" stroke-width="2.4" marker-end="url(#c_ar)"/>
+    <path d="M150 332 V380 H1130 V106 H1040" fill="none" stroke="#4a3fa8" stroke-width="2.6" stroke-dasharray="9 9" marker-end="url(#c_ar)"/>
+    <text x="600" y="374" text-anchor="middle" font-size="12.5" font-weight="700" fill="#4a3fa8" paint-order="stroke" stroke="#ffffff" stroke-width="4">新策略上线 → 回到线上护栏，回路闭合</text>
+
+    <rect x="40" y="410" width="1000" height="196" rx="14" fill="#f7f9fc" stroke="#e3e9f1"/>
+    <text x="60" y="438" font-size="14" font-weight="700" fill="#122033">回路里三个必须具体的工程点</text>
+    <text x="60" y="464" font-size="12.4" fill="#33445c">• <tspan font-weight="700">输出标准化/一致性</tspan>：一致性的保障不是"让模型每次写一样"，而是让下游只依赖结构化 schema。LangGraph 用 <tspan class="mono">llm.with_structured_output(Schema)</tspan>，输出后 Pydantic strict 校验，不合法走 Evaluator-Optimizer 带回反馈重生成；Output Rail 再统一话术/单位/字段命名。</text>
+    <text x="60" y="490" font-size="12.4" fill="#33445c">• <tspan font-weight="700">eval span 落点</tspan>：离线实验的 span 设 <tspan class="mono">langfuse.observation.type=evaluator</tspan>，按 Langfuse "Experiments via OTel" 约定带上 experiment / item 属性，使实验可直接与线上 trace 对照；用户采纳/拒绝由 AG-UI 侧写入 Langfuse Scores。</text>
+    <text x="60" y="516" font-size="12.4" fill="#33445c">• <tspan font-weight="700">阈值不能拍脑袋</tspan>：Input/Retrieval Rail 的阈值用第 0 步 trace 的分数分布标定（如取 p99 分位），每次调整都必须过 CI 回归门禁；这正是"Observability 先行"的兑现方式。</text>
+    <text x="60" y="542" font-size="12.4" fill="#33445c">• <tspan font-weight="700">judge 的边界</tspan>：LLM judge 只用于主观维度且采样，线上只告警/降级；客观维度用确定性断言（毫秒级）进 CI 门禁，避免用不确定系统去判定另一个不确定系统。</text>
+    <text x="60" y="568" font-size="12.4" fill="#33445c">• <tspan font-weight="700">LLM judge 的网络前提</tspan>：自托管 Langfuse 的 judge / Playground / experiments 需 LLM API 可达，Web 与 Worker 都要放通，且共用同一 ENCRYPTION_KEY；可放在同 VPC 或 peered VPC。</text>
+    <text x="60" y="592" font-size="12.4" fill="#33445c">• <tspan font-weight="700">版本对照</tspan>：trace 上的 <tspan class="mono">langfuse.version</tspan> / <tspan class="mono">langfuse.release</tspan> 与 <tspan class="mono">policy_version</tspan> 让"改了护栏之后到底变好还是变坏"可量化。</text>
+  </svg>
+  </div>
+</section>
+
+<!-- ============ 7 ============ -->
+<section class="card" id="s7">
+  <div class="card-head"><h2><span class="num">7</span>企业数据安全：四层防线</h2><span class="hint">对应"AI 安全 / 如何保证企业数据安全"</span></div>
+  <div class="table-scroll"><table>
+    <caption>从数据出域到落库脱敏，逐层收口</caption>
+    <thead><tr><th>层</th><th>风险</th><th>本方案措施</th><th>失败策略</th></tr></thead>
+    <tbody>
+      <tr><td><b>L1 出域</b></td><td>模型/观测数据流出企业边界</td><td>全部组件部署在 VPC / on-prem；<b>Langfuse 不需要 Internet</b>；模型走私有网关（vLLM / 专线）；egress allowlist 可选；仅 Web 需暴露且可置于 VPN/防火墙后</td><td>网络层默认拒绝</td></tr>
+      <tr><td><b>L2 边界</b></td><td>密钥泄露、上下文跨服务扩散</td><td>应用不持有 <span class="code-inline">sk-lf-...</span>，仅 Collector 持有；<b>Baggage 不放密钥/PII/原始输入</b>；<span class="code-inline">ENCRYPTION_KEY</span> 应用层加密存储凭据；SSO / RBAC / 项目隔离</td><td>密钥集中轮换</td></tr>
+      <tr><td><b>L3 内容（客户端）</b></td><td>PII / 敏感上下文进入 trace</td><td><b>客户端 masking 优先</b>：自定义 <span class="code-inline">RedactingSpanProcessor</span> 在导出前改写 attributes（正则/词典/脱敏服务）；Input Rail 本身也做 PII 脱敏。保证敏感数据<b>从未离开应用</b></td><td>脱敏失败则丢弃该字段</td></tr>
+      <tr><td><b>L4 内容（服务端 EE）</b></td><td>客户端漏脱敏、策略不统一</td><td>Server-Side Ingestion Masking（需 license key）：<span class="code-inline">LANGFUSE_INGESTION_MASKING_CALLBACK_URL</span> 指向内部 masking 服务，Worker 在持久化前 POST 原始 OTel trace 对象并取回同 schema 的脱敏对象</td><td><span class="code-inline">FAIL_CLOSED=true</span> 时失败即丢弃事件</td></tr>
+      <tr><td><b>L5 护栏</b></td><td>RAG 越权、工具劫持、输出泄密</td><td>Input/Retrieval/Tool/Output 四道 Rail + HITL；来源白名单、最小权限、金额阈值、grounding 核对</td><td>fail-closed 拒答或转人工</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>服务端 masking 的精确配置与限制</h3>
+<pre><span class="c"># langfuse-worker 容器（masking 回调由 Worker 发起）</span>
+LANGFUSE_INGESTION_MASKING_CALLBACK_URL=https://masking.internal.svc/mask
+LANGFUSE_INGESTION_MASKING_CALLBACK_TIMEOUT_MS=500          <span class="c"># 默认 500，建议服务 &lt;100ms</span>
+LANGFUSE_INGESTION_MASKING_CALLBACK_FAIL_CLOSED=true       <span class="c"># 失败/超时/非法 JSON → 丢弃事件</span>
+LANGFUSE_INGESTION_MASKING_MAX_RETRIES=1
+<span class="c"># langfuse-web 容器：把入站 OTLP 请求的指定 header 转发给回调，便于按项目差异化策略</span>
+LANGFUSE_INGESTION_MASKING_PROPAGATED_HEADERS=X-Tenant-Id,X-Data-Class
+<span class="c"># 回调收到：POST /mask，header 含 X-Langfuse-Org-Id / X-Langfuse-Project-Id</span>
+<span class="c"># body = OTel Trace Request Proto 的 JSON；返回必须 200 且 schema 完全一致（只改值，不增删字段）</span></pre>
+  <div class="callout warn"><b>三个容易忽略的限制：</b>① 服务端 masking <b>只覆盖 <span class="code-inline">/api/public/otel</span> 摄入的事件</b>（含 OTel-native SDK 与 OpenLLMetry/OpenLIT 等），legacy <span class="code-inline">/api/public/ingestion</span> 不走回调——本方案全量走 OTLP，正好命中；② 脱敏在 <b>Worker 异步</b>执行，事件先落 S3/blob 再被处理，所以 <b>S3 中短暂停留未脱敏原始数据</b>，必须加密 + 最小权限 + 生命周期，且客户端 masking 不可省略；③ 回调服务需 HA 并尽量 sidecar 同置，否则 <span class="code-inline">FAIL_CLOSED=true</span> 会丢事件。</div>
+</section>
+
+<!-- ============ 8 ============ -->
+<section class="card" id="s8">
+  <div class="card-head"><h2><span class="num">8</span>采样、成本与性能预算</h2><span class="hint">控制回路不能以拖慢主路径为代价</span></div>
+  <div class="grid2">
+    <div class="box o"><b>采样分层（关键）</b>护栏 decision span、block/rewrite、HITL、ERROR、以及 eval span <b>一律不采样</b>——它们是审计证据与误拦率分母。仅对"全通过的成功 trace"按 trace 级别概率采样。用 <span class="code-inline">probabilistic_sampler</span> 按 trace 采，<b>不要用 filterprocessor 按 span 过滤</b>：官方明确警告 span 级过滤会产生不完整 trace。</div>
+    <div class="box c"><b>主路径延迟预算</b>Input + Retrieval + Tool + Output Rail 同步内联，累计需设上限（建议单条 rail 数十毫秒级、总额控制在一次交互可接受范围）；护栏分类器的延迟必须计入 SLA。观测侧全部异步：BatchSpanProcessor + Collector batch，<b>不进入请求关键路径</b>。</div>
+    <div class="box g"><b>Collector 稳定性</b><span class="code-inline">memory_limiter</span>(check_interval 5s / limit 1500MiB / spike 512MiB) + <span class="code-inline">batch</span>(512 / 5s)；2+ 副本 + Service；开 gzip 压缩；监控导出失败率与队列深度，失败按 fail-open 丢弃并告警。</div>
+    <div class="box w"><b>Langfuse 侧容量</b>排队式摄入削峰（Web→S3→Redis→Worker→ClickHouse）；ClickHouse 设 retention/TTL 与磁盘告警；S3 设生命周期；Postgres 备份+PITR；多模态/大导出走 S3 直传，注意存储成本。</div>
+  </div>
+  <div class="callout"><b>成本可观测本身也要被观测：</b>护栏触发率、拦截后重试比例、护栏自身耗时占比、token 与 <span class="code-inline">cost_details</span>、judge 调用量，都应作为指标进告警。否则"为了安全加的四道 rail"可能成为延迟与成本的主要来源却无人察觉。</div>
+</section>
+
+<!-- ============ 9 ============ -->
+<section class="card" id="s9">
+  <div class="card-head"><h2><span class="num">9</span>图 4 · 实施顺序路线图</h2><span class="hint">按实现顺序，不按重要性；Observability 先行 + 硬例外同批</span></div>
+  <div class="diagram-wrap">
+  <svg class="arch" viewBox="0 0 1240 420" role="img" aria-label="实施顺序路线图">
+    <defs><marker id="r_ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#6b7a90"/></marker></defs>
+    <line x1="70" y1="120" x2="1170" y2="120" stroke="#c9d3e0" stroke-width="3"/>
+    <g>
+      <circle cx="150" cy="120" r="16" fill="#4a3fa8"/><text x="150" y="125" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">0</text>
+      <circle cx="440" cy="120" r="16" fill="#b45309"/><text x="440" y="125" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">!</text>
+      <circle cx="720" cy="120" r="16" fill="#0d7a5f"/><text x="720" y="125" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">1</text>
+      <circle cx="1000" cy="120" r="16" fill="#1f3a6e"/><text x="1000" y="125" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">2</text>
+    </g>
+    <path d="M166 120 H424 M456 120 H704 M736 120 H984" fill="none" stroke="#6b7a90" stroke-width="2" marker-end="url(#r_ar)"/>
+
+    <rect x="40" y="158" width="250" height="200" rx="13" fill="#f1eefc" stroke="#b8aeea"/>
+    <text x="58" y="184" font-size="14" font-weight="700" fill="#3b2f8f">阶段 0 · 最小可观测</text>
+    <text x="58" y="208" font-size="11.6" fill="#43506a">Helm 起 Langfuse + Collector</text>
+    <text x="58" y="228" font-size="11.6" fill="#43506a">OTel SDK / Baggage 传播</text>
+    <text x="58" y="248" font-size="11.6" fill="#43506a">threadId → session.id 贯通</text>
+    <text x="58" y="268" font-size="11.6" fill="#43506a">agent/chat/tool/guardrail span</text>
+    <text x="58" y="288" font-size="11.6" fill="#43506a">guardrail.decision span event</text>
+    <text x="58" y="308" font-size="11.6" fill="#43506a">W3C traceparent 前后端打通</text>
+    <text x="58" y="334" font-size="11.3" font-weight="700" fill="#3b2f8f">几小时可埋入，先行且非阻塞</text>
+
+    <rect x="310" y="158" width="260" height="200" rx="13" fill="#fff4e0" stroke="#f0c27a"/>
+    <text x="328" y="184" font-size="14" font-weight="700" fill="#8a4a08">同批 · 硬例外（不可延后）</text>
+    <text x="328" y="208" font-size="11.6" fill="#7a5424">Tool Guardrails + HITL</text>
+    <text x="328" y="228" font-size="11.6" fill="#7a5424">interrupt() + PostgresSaver</text>
+    <text x="328" y="248" font-size="11.6" fill="#7a5424">工具最小权限 / schema strict</text>
+    <text x="328" y="268" font-size="11.6" fill="#7a5424">Output Guardrails（泄密不可回收）</text>
+    <text x="328" y="288" font-size="11.6" fill="#7a5424">写操作与对外通道收口</text>
+    <text x="328" y="312" font-size="11.6" fill="#7a5424">客户端脱敏 SpanProcessor</text>
+    <text x="328" y="340" font-size="11.3" font-weight="700" fill="#8a4a08">绝不允许"先裸奔观测再补护栏"</text>
+
+    <rect x="590" y="158" width="260" height="200" rx="13" fill="#e7f5ef" stroke="#8fd0b8"/>
+    <text x="608" y="184" font-size="14" font-weight="700" fill="#0b5f4a">阶段 1 · 标定护栏</text>
+    <text x="608" y="208" font-size="11.6" fill="#3d6b5c">Input / Retrieval Guardrails</text>
+    <text x="608" y="228" font-size="11.6" fill="#3d6b5c">用阶段 0 的分数分布定阈值</text>
+    <text x="608" y="248" font-size="11.6" fill="#3d6b5c">拦截率 / 误拦率 / 漏拦率看板</text>
+    <text x="608" y="268" font-size="11.6" fill="#3d6b5c">结构化输出 + schema 校验</text>
+    <text x="608" y="288" font-size="11.6" fill="#3d6b5c">Evaluator-Optimizer 修复环</text>
+    <text x="608" y="312" font-size="11.6" fill="#3d6b5c">输出规范话术 / 字段统一</text>
+    <text x="608" y="340" font-size="11.3" font-weight="700" fill="#0b5f4a">阈值来自证据，不来自直觉</text>
+
+    <rect x="870" y="158" width="330" height="200" rx="13" fill="#eaf0fa" stroke="#a9c0e4"/>
+    <text x="888" y="184" font-size="14" font-weight="700" fill="#1f3a6e">阶段 2 · 完整控制回路</text>
+    <text x="888" y="208" font-size="11.6" fill="#47608f">Datasets / Experiments（OTel 约定）</text>
+    <text x="888" y="228" font-size="11.6" fill="#47608f">确定性断言 → CI 门禁</text>
+    <text x="888" y="248" font-size="11.6" fill="#47608f">LLM judge 主观维度采样</text>
+    <text x="888" y="268" font-size="11.6" fill="#47608f">AG-UI 反馈 → Langfuse Scores</text>
+    <text x="888" y="288" font-size="11.6" fill="#47608f">SSO / RBAC / 服务端 masking EE</text>
+    <text x="888" y="312" font-size="11.6" fill="#47608f">采样、TTL、告警、容量</text>
+    <text x="888" y="340" font-size="11.3" font-weight="700" fill="#1f3a6e">持续建设，不阻塞上线</text>
+
+    <text x="40" y="392" font-size="12.4" fill="#46566d">顺序依据：重要性上 Guardrails 更高（损失函数）；实现顺序上 Observability 先行（控制回路/标定前提）；硬例外因不可逆副作用与阶段 0 同批。</text>
+  </svg>
+  </div>
+</section>
+
+<!-- ============ 10 ============ -->
+<section class="card" id="s10">
+  <div class="card-head"><h2><span class="num">10</span>硬约束与踩坑清单</h2><span class="hint">上线前逐条核对</span></div>
+  <div class="table-scroll"><table>
+    <thead><tr><th>#</th><th>约束</th><th>后果 / 正确做法</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>Langfuse OTLP <b>不支持 gRPC</b></td><td>Collector 出口必须 <span class="code-inline">otlphttp</span>（HTTP/JSON 或 HTTP/protobuf）；应用→Collector 可 gRPC</td></tr>
+      <tr><td>2</td><td><span class="code-inline">x-langfuse-ingestion-version: 4</span></td><td>缺此头直连 OTEL 数据最多延迟 10 分钟才出现在 v4 数据模型 / v2 Observations & Metrics API</td></tr>
+      <tr><td>3</td><td>鉴权是 Bearer + project-id</td><td><span class="code-inline">Authorization: Bearer sk-lf-...</span> + <span class="code-inline">langfuse-project-id</span>（不是旧版 Basic Auth 公钥/密钥对）</td></tr>
+      <tr><td>4</td><td>OTLP endpoint 自 v3.22.0 引入</td><td>自托管遇 4xx 先升级到最新版本</td></tr>
+      <tr><td>5</td><td>trace 级属性要传播到<b>每个 span</b></td><td>Baggage + BaggageSpanProcessor；否则 userId/sessionId/tags/metadata 无法聚合过滤</td></tr>
+      <tr><td>6</td><td>Metadata 只有前缀形式可过滤</td><td>用 <span class="code-inline">langfuse.trace.metadata.*</span> / <span class="code-inline">langfuse.observation.metadata.*</span>；普通属性落 catch-all 不可查</td></tr>
+      <tr><td>7</td><td>不要用 filterprocessor 按 span 过滤</td><td>会产生不完整 trace；要采样用 trace 级 probabilistic_sampler，且审计类 span 不采</td></tr>
+      <tr><td>8</td><td>v4 已 deprecated trace input/output</td><td>输入输出写 root observation 的 <span class="code-inline">langfuse.observation.input/output</span>（JSON string，优先级最高）</td></tr>
+      <tr><td>9</td><td>显式 type 永远优先</td><td>护栏 span 必须设 <span class="code-inline">langfuse.observation.type=guardrail</span>，否则可能被 model 属性兜底成 generation</td></tr>
+      <tr><td>10</td><td>每个 span 都带 start/end 时间</td><td>缺失时 Langfuse 会改写补齐（零时长或取 ingest time），导致延迟指标失真</td></tr>
+      <tr><td>11</td><td>保留键被静默丢弃</td><td>属性键路径含 __proto__ / constructor / prototype 会被丢；勿把用户输入直接当属性键</td></tr>
+      <tr><td>12</td><td>Baggage 会跨服务传播</td><td>绝不携带密钥、PII、原始输入</td></tr>
+      <tr><td>13</td><td>服务端 masking 只覆盖 <span class="code-inline">/api/public/otel</span></td><td>且为 Worker 异步，事件先落 S3 → S3 加密最小权限 + 客户端 masking 不可省</td></tr>
+      <tr><td>14</td><td>OTel GenAI 语义约定仍为 Development 且已迁独立仓库</td><td>用 <span class="code-inline">gen_ai.*</span> 表达语义，但用 <span class="code-inline">langfuse.observation.*</span> 锁定落库字段，避免约定变更打断看板</td></tr>
+      <tr><td>15</td><td>Docker Compose 无 HA/水平扩展</td><td>生产用 Helm（可复用已有 Postgres/ClickHouse/Redis/S3）</td></tr>
+      <tr><td>16</td><td>护栏异常 vs 观测异常</td><td>前者 fail-closed 拒答；后者 fail-open 丢 span + 告警。二者策略不可混用</td></tr>
+    </tbody>
+  </table></div>
+  <footer class="fin">方案事实依据：Langfuse v4 OpenTelemetry / Self-hosting Architecture / Attribute Mapping / Data Masking / Networking 官方文档；OpenTelemetry GenAI 语义约定（已迁至 semantic-conventions-genai 独立仓库）。厂商迭代较快，落地前请核对所部署版本。</footer>
+</section>
+
+</div>
+</body>
+</html>

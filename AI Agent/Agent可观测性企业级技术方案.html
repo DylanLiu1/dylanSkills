@@ -1,0 +1,1037 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Observability 企业级技术实现方案 · Langfuse 自托管 + OpenTelemetry GenAI</title>
+<style>
+  :root{
+    --ink:#122033; --muted:#5b6b80; --line:#dbe2ec; --bg:#f4f6fa;
+    --app:#1f3a6e; --app-bg:#eaf0fa; --app-line:#a9c0e4;
+    --col:#0d7a5f; --col-bg:#e7f5ef; --col-line:#8fd0b8;
+    --lf:#4a3fa8; --lf-bg:#f1eefc; --lf-line:#b8aeea;
+    --store:#b45309; --store-bg:#fff4e0; --store-line:#f0c27a;
+    --danger:#b3261e;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);line-height:1.75;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+    padding:32px 16px 80px;font-size:15px}
+  .page{max-width:1240px;margin:0 auto}
+  header.hero{background:linear-gradient(135deg,#1f3a6e,#4a3fa8);color:#fff;border-radius:20px;padding:28px 28px 24px;margin-bottom:22px}
+  header.hero h1{margin:0 0 8px;font-size:clamp(22px,3vw,30px);line-height:1.35}
+  header.hero p{margin:0;opacity:.9;font-size:14px}
+  .meta{display:flex;flex-wrap:wrap;gap:8px 10px;margin-top:14px}
+  .meta span{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:3px 12px;font-size:12.5px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:0 8px 24px rgba(18,32,51,.05);padding:22px 24px;margin-bottom:22px}
+  h2{font-size:20px;margin:0 0 12px;padding-bottom:8px;border-bottom:2px solid #eef2f8}
+  h3{font-size:16px;margin:22px 0 8px}
+  h4{font-size:14.5px;margin:16px 0 6px;color:#33445c}
+  p{margin:8px 0}
+  ul,ol{margin:8px 0;padding-left:22px}
+  li{margin:4px 0}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;background:#f2f5f9;padding:1px 5px;border-radius:4px}
+  pre{background:#0f1b2d;color:#e6edf6;border-radius:12px;padding:14px 16px;overflow-x:auto;font-size:12.8px;line-height:1.6;margin:10px 0}
+  pre code{background:none;color:inherit;padding:0;font-size:12.8px}
+  .table-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:10px 0;border-radius:12px;border:1px solid #e6ecf4}
+  table{border-collapse:collapse;width:100%;min-width:640px;font-size:13.5px}
+  th,td{padding:9px 12px;border-bottom:1px solid #eef2f7;text-align:left;vertical-align:top}
+  thead th{background:#f4f7fb;font-weight:600;white-space:nowrap}
+  tbody tr:last-child td{border-bottom:none}
+  .tag{display:inline-block;padding:1px 9px;border-radius:999px;font-size:11.5px;border:1px solid;white-space:nowrap}
+  .t-app{color:var(--app);border-color:var(--app-line);background:var(--app-bg)}
+  .t-col{color:var(--col);border-color:var(--col-line);background:var(--col-bg)}
+  .t-lf{color:var(--lf);border-color:var(--lf-line);background:var(--lf-bg)}
+  .t-store{color:var(--store);border-color:var(--store-line);background:var(--store-bg)}
+  .t-red{color:var(--danger);border-color:#f0b4ae;background:#fdecea}
+  .note{border-left:4px solid var(--lf);background:#f7f5fe;padding:10px 14px;border-radius:0 10px 10px 0;margin:12px 0;font-size:13.5px}
+  .warn{border-left:4px solid var(--store);background:#fffaf0;padding:10px 14px;border-radius:0 10px 10px 0;margin:12px 0;font-size:13.5px}
+  .danger{border-left:4px solid var(--danger);background:#fdf3f2;padding:10px 14px;border-radius:0 10px 10px 0;margin:12px 0;font-size:13.5px}
+  .fig{margin:14px 0 6px;border:1px solid #e6ecf4;border-radius:14px;background:#fcfdff;padding:10px}
+  .fig-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .fig svg{display:block;width:100%;height:auto;min-width:820px}
+  .figcap{font-size:12.5px;color:var(--muted);padding:8px 6px 2px}
+  .toc{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px}
+  .toc a{display:block;text-decoration:none;color:#33445c;background:#f7f9fc;border:1px solid #e6ecf4;border-radius:10px;padding:8px 12px;font-size:13.5px}
+  .toc a:hover{border-color:#a9c0e4;color:var(--app)}
+  .kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:12px 0}
+  .kpi div{background:#f7f9fc;border:1px solid #e6ecf4;border-radius:12px;padding:12px 14px}
+  .kpi b{display:block;font-size:19px;color:var(--app)}
+  .kpi span{font-size:12.5px;color:var(--muted)}
+  .svg-t{font-size:13px;fill:#122033}
+  .svg-b{font-size:14px;font-weight:700}
+  .svg-s{font-size:11.5px;fill:#5b6b80}
+  .svg-l{font-size:11.5px;fill:#4a5a6e}
+  footer{color:#7a8aa0;font-size:12.5px;text-align:center;padding:10px}
+  @media (max-width:640px){body{padding:18px 10px 60px;font-size:14.5px}.card{padding:16px 14px}header.hero{padding:20px 18px}}
+</style>
+</head>
+<body>
+<div class="page">
+
+<header class="hero">
+  <h1>Agent Observability 企业级技术实现方案</h1>
+  <p>技术选型：Langfuse 自托管（MIT 开源核心） + OpenTelemetry GenAI 语义约定埋点 · 面向生产环境、可执行、可验收</p>
+  <div class="meta">
+    <span>版本 v1.0</span><span>编制日期 2026-12-24</span><span>适用：多团队 / 多租户 Agent 平台</span><span>部署形态：Kubernetes + 托管存储</span>
+  </div>
+</header>
+
+<!-- SECTION: toc -->
+<section class="card">
+  <h2>目录</h2>
+  <div class="toc">
+    <a href="#s0">0 · 摘要、假设与待定项</a>
+    <a href="#s1">1 · 目标、范围与 SLO</a>
+    <a href="#s2">2 · 总体架构（图 1）</a>
+    <a href="#s3">3 · 摄取链路与可靠性（图 2）</a>
+    <a href="#s4">4 · 埋点规范与代码（图 3）</a>
+    <a href="#s5">5 · 部署方案与容量（图 4）</a>
+    <a href="#s6">6 · 存储、生命周期与备份</a>
+    <a href="#s7">7 · 安全与合规</a>
+    <a href="#s8">8 · 指标、看板与告警</a>
+    <a href="#s9">9 · 评估体系与 CI 门禁</a>
+    <a href="#s10">10 · 与 Guardrails 联动</a>
+    <a href="#s11">11 · 落地路线图（图 5）</a>
+    <a href="#s12">12 · 成本估算</a>
+    <a href="#s13">13 · 风险与已知坑</a>
+    <a href="#s14">14 · 上线验收清单</a>
+  </div>
+</section>
+
+<!-- SECTION: s0 -->
+<section class="card" id="s0">
+  <h2>0 · 摘要、假设与待定项</h2>
+  <p><b>一句话方案：</b>应用侧用 OpenTelemetry SDK 按 GenAI 语义约定埋点 → OTel Collector 做批处理、脱敏、尾部采样与扇出 → Langfuse Web 接收 OTLP 并异步落库（对象存储 + Redis 队列 + Worker + ClickHouse）→ 上层做看板告警、离线评估与 Guardrails 阈值调优，形成闭环。</p>
+  <div class="kpi">
+    <div><b>6</b><span>Langfuse 组件（Web / Worker / PG / CH / Redis / Blob）</span></div>
+    <div><b>4</b><span>核心 span 类型（chat / embeddings / invoke_agent / execute_tool）</span></div>
+    <div><b>4 层</b><span>指标体系（业务 / 质量 / 性能成本 / 安全）</span></div>
+    <div><b>6 周</b><span>从埋点到 CI 门禁的落地周期</span></div>
+  </div>
+
+  <h3>0.1 本方案的前提假设（需你确认后替换）</h3>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>编号</th><th>假设项</th><th>本方案取值</th><th>影响</th></tr></thead>
+      <tbody>
+        <tr><td>A1</td><td>业务规模</td><td>日均 20 万次 Agent 任务，平均 8 个 observation / 任务</td><td>容量、存储、成本</td></tr>
+        <tr><td>A2</td><td>峰值系数</td><td>4×（无集中触发时点的常规系统）</td><td>副本数与队列容量</td></tr>
+        <tr><td>A3</td><td>基础设施</td><td>已有 Kubernetes 集群，可用云托管 PG / Redis / 对象存储</td><td>部署方式选 Helm 而非 Compose</td></tr>
+        <tr><td>A4</td><td>数据合规</td><td>Prompt / 用户内容不得出内网，需字段级脱敏</td><td>必须自托管 + SDK 侧 masking</td></tr>
+        <tr><td>A5</td><td>保留期</td><td>明细 30 天、原始事件 180 天、聚合指标 2 年</td><td>存储成本与 TTL 设计</td></tr>
+        <tr><td>A6</td><td>技术栈</td><td>Python 为主，少量 Java / Node 服务</td><td>埋点示例以 Python 为主，其余走 OTLP</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="warn"><b>待定项：</b>① 是否需要审计日志、项目级角色、服务端强制脱敏（这三项属 Langfuse 自托管企业版功能，需采购 License）；② ClickHouse 用云托管还是 Operator 自建；③ 是否已有 APM（Datadog / Dynatrace / SkyWalking）需要共用一条埋点。</div>
+</section>
+
+<!-- SECTION: s1 -->
+<section class="card" id="s1">
+  <h2>1 · 目标、范围与 SLO</h2>
+  <h3>1.1 建设目标</h3>
+  <ol>
+    <li><b>可定位</b>：任一用户投诉可在 5 分钟内还原完整执行链路（输入指纹、检索、模型调用、工具调用、护栏决策、耗时与成本）。</li>
+    <li><b>可度量</b>：任务完成率、人工接管率、单任务成本、护栏误拦率四类核心指标有看板与告警。</li>
+    <li><b>可回归</b>：线上 bad case 沉淀为数据集，prompt / 模型变更必须先过 CI 质量门禁。</li>
+    <li><b>可合规</b>：原始内容默认不落库，保留期与访问权限可控，决策留痕可审计。</li>
+    <li><b>不伤业务</b>：观测链路全程 fail-open，任何观测组件故障都不得阻塞或拖慢业务请求。</li>
+  </ol>
+
+  <h3>1.2 范围</h3>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>范围</th><th>内容</th></tr></thead>
+      <tbody>
+        <tr><td><span class="tag t-col">本期做</span></td><td>OTel 埋点规范与 SDK 封装、Collector、Langfuse 自托管生产部署、脱敏与采样、四层指标看板与告警、数据集与 CI 断言、护栏 verdict 接入</td></tr>
+        <tr><td><span class="tag t-store">本期简化</span></td><td>LLM-as-judge 仅采样跑主观维度；多模态附件观测按需开启；跨云容灾</td></tr>
+        <tr><td><span class="tag t-red">本期不做</span></td><td>自研 trace 存储、实时在线 judge 阻断、全量原文留存</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>1.3 观测系统自身 SLO（建议值，上线后按基线调整）</h3>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>指标</th><th>目标</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>埋点对业务请求的额外延迟</td><td>p99 &lt; 5 ms</td><td>SDK 内存队列 + 批量异步导出，导出不在请求线程</td></tr>
+        <tr><td>trace 可见延迟（上报→UI 可查）</td><td>p95 &lt; 60 s</td><td>异步摄取，Worker 批量写 ClickHouse</td></tr>
+        <tr><td>摄取可用性</td><td>≥ 99.9%</td><td>Web 多副本 + Collector 重试与缓冲</td></tr>
+        <tr><td>关键 trace 丢失率</td><td>错误 / 慢请求 / 高成本 trace 丢失 &lt; 0.1%</td><td>尾部采样优先保留</td></tr>
+        <tr><td>RTO / RPO</td><td>RTO ≤ 2h，RPO ≤ 15min</td><td>PG 自动备份 + CH 副本 + 对象存储版本化</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- SECTION: s2 -->
+<section class="card" id="s2">
+  <h2>2 · 总体架构</h2>
+
+  <div class="fig">
+    <div class="fig-scroll">
+      <svg viewBox="0 0 1160 520" role="img" aria-label="总体架构图">
+        <defs>
+          <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#6b7a90"/></marker>
+          <marker id="a1p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#4a3fa8"/></marker>
+        </defs>
+        <text x="24" y="26" class="svg-b" fill="#33445c">① 应用层</text>
+        <text x="264" y="26" class="svg-b" fill="#33445c">② 采集层</text>
+        <text x="514" y="26" class="svg-b" fill="#33445c">③ 平台层</text>
+        <text x="774" y="26" class="svg-b" fill="#33445c">④ 存储层</text>
+
+        <!-- 应用层 -->
+        <rect x="24" y="44" width="200" height="64" rx="12" fill="#eaf0fa" stroke="#a9c0e4"/>
+        <text x="124" y="72" text-anchor="middle" class="svg-b" fill="#1f3a6e">Agent 服务</text>
+        <text x="124" y="92" text-anchor="middle" class="svg-s">Python / Java / Node</text>
+        <rect x="24" y="128" width="200" height="56" rx="12" fill="#e7f5ef" stroke="#8fd0b8"/>
+        <text x="124" y="153" text-anchor="middle" class="svg-b" fill="#0d7a5f">Guardrails</text>
+        <text x="124" y="172" text-anchor="middle" class="svg-s">输入/检索/工具/输出</text>
+        <rect x="24" y="204" width="200" height="56" rx="12" fill="#eaf0fa" stroke="#a9c0e4"/>
+        <text x="124" y="229" text-anchor="middle" class="svg-b" fill="#1f3a6e">工具 / 检索 / LLM</text>
+        <text x="124" y="248" text-anchor="middle" class="svg-s">被观测的下游</text>
+
+        <!-- 采集层 -->
+        <rect x="264" y="44" width="210" height="88" rx="12" fill="#e7f5ef" stroke="#8fd0b8"/>
+        <text x="369" y="70" text-anchor="middle" class="svg-b" fill="#0d7a5f">OTel SDK（进程内）</text>
+        <text x="369" y="90" text-anchor="middle" class="svg-s">自动埋点 + 手动语义</text>
+        <text x="369" y="108" text-anchor="middle" class="svg-s">mask 脱敏 · 内存队列</text>
+        <text x="369" y="124" text-anchor="middle" class="svg-s">BatchSpanProcessor</text>
+        <rect x="264" y="160" width="210" height="88" rx="12" fill="#e7f5ef" stroke="#8fd0b8"/>
+        <text x="369" y="186" text-anchor="middle" class="svg-b" fill="#0d7a5f">OTel Collector</text>
+        <text x="369" y="206" text-anchor="middle" class="svg-s">memory_limiter · batch</text>
+        <text x="369" y="224" text-anchor="middle" class="svg-s">兜底脱敏 · 尾部采样</text>
+        <text x="369" y="240" text-anchor="middle" class="svg-s">重试 / 磁盘缓冲 / 扇出</text>
+        <rect x="264" y="276" width="210" height="52" rx="12" fill="#f4f7fb" stroke="#c9d3e0"/>
+        <text x="369" y="299" text-anchor="middle" class="svg-t">既有 APM</text>
+        <text x="369" y="317" text-anchor="middle" class="svg-s">Datadog / Dynatrace / Tempo</text>
+
+        <!-- 平台层 -->
+        <rect x="514" y="44" width="220" height="88" rx="12" fill="#f1eefc" stroke="#b8aeea"/>
+        <text x="624" y="70" text-anchor="middle" class="svg-b" fill="#3b2f8f">Langfuse Web</text>
+        <text x="624" y="90" text-anchor="middle" class="svg-s">UI + REST API</text>
+        <text x="624" y="108" text-anchor="middle" class="svg-s">OTLP: /api/public/otel</text>
+        <text x="624" y="124" text-anchor="middle" class="svg-s">Basic Auth (pk:sk)</text>
+        <rect x="514" y="176" width="220" height="80" rx="12" fill="#f1eefc" stroke="#b8aeea"/>
+        <text x="624" y="202" text-anchor="middle" class="svg-b" fill="#3b2f8f">Langfuse Worker</text>
+        <text x="624" y="222" text-anchor="middle" class="svg-s">消费队列 · 批量写 CH</text>
+        <text x="624" y="240" text-anchor="middle" class="svg-s">评估任务 / 导出</text>
+        <rect x="514" y="288" width="220" height="56" rx="12" fill="#fff4e0" stroke="#f0c27a"/>
+        <text x="624" y="312" text-anchor="middle" class="svg-b" fill="#8a4a08">PostgreSQL</text>
+        <text x="624" y="331" text-anchor="middle" class="svg-s">项目/用户/Key/Prompt 元数据</text>
+
+        <!-- 存储层 -->
+        <rect x="774" y="44" width="362" height="56" rx="12" fill="#fff4e0" stroke="#f0c27a"/>
+        <text x="955" y="68" text-anchor="middle" class="svg-b" fill="#8a4a08">对象存储 S3 / OSS / COS</text>
+        <text x="955" y="87" text-anchor="middle" class="svg-s">原始事件全量 · 多模态附件 · 批量导出</text>
+        <rect x="774" y="116" width="362" height="52" rx="12" fill="#fff4e0" stroke="#f0c27a"/>
+        <text x="955" y="139" text-anchor="middle" class="svg-b" fill="#8a4a08">Redis / Valkey（队列 + 缓存）</text>
+        <text x="955" y="157" text-anchor="middle" class="svg-s">仅存引用 · maxmemory-policy=noeviction</text>
+        <rect x="774" y="184" width="362" height="88" rx="12" fill="#fff4e0" stroke="#f0c27a"/>
+        <text x="955" y="210" text-anchor="middle" class="svg-b" fill="#8a4a08">ClickHouse（OLAP）</text>
+        <text x="955" y="230" text-anchor="middle" class="svg-s">traces / observations / scores</text>
+        <text x="955" y="248" text-anchor="middle" class="svg-s">看板与聚合查询的唯一数据源</text>
+        <text x="955" y="264" text-anchor="middle" class="svg-s">必须 UTC</text>
+
+        <!-- 连线 -->
+        <g fill="none" stroke="#6b7a90" stroke-width="1.8">
+          <path d="M224 76 H246"/><path d="M224 156 H246"/><path d="M224 232 H246"/>
+          <path d="M246 76 V232"/><path d="M246 88 H258" marker-end="url(#a1)"/>
+          <path d="M369 132 V154" marker-end="url(#a1)"/>
+          <path d="M369 248 V270" marker-end="url(#a1)"/>
+        </g>
+        <g fill="none" stroke="#4a3fa8" stroke-width="1.8">
+          <path d="M474 204 H494 V88 H508" marker-end="url(#a1p)"/>
+          <path d="M734 68 H754 V72 H768" marker-end="url(#a1p)"/>
+          <path d="M734 110 H762 V142 H768" marker-end="url(#a1p)"/>
+          <path d="M774 150 C752 150 752 200 738 212" marker-end="url(#a1p)"/>
+          <path d="M734 216 H768" marker-end="url(#a1p)"/>
+          <path d="M514 116 H500 V316 H508" marker-end="url(#a1p)"/>
+          <path d="M624 256 V282" marker-end="url(#a1p)"/>
+        </g>
+        <text x="480" y="180" class="svg-l" fill="#4a3fa8">OTLP/HTTP</text>
+        <text x="740" y="60" class="svg-l" fill="#4a3fa8">原始事件</text>
+        <text x="740" y="132" class="svg-l" fill="#4a3fa8">入队</text>
+        <text x="742" y="208" class="svg-l" fill="#4a3fa8">批写</text>
+        <text x="376" y="268" class="svg-l">扇出</text>
+
+        <!-- 消费层 -->
+        <g fill="none" stroke="#6b7a90" stroke-width="1.6">
+          <path d="M955 272 V372"/><path d="M154 372 H1006"/>
+          <path d="M154 372 V396" marker-end="url(#a1)"/>
+          <path d="M438 372 V396" marker-end="url(#a1)"/>
+          <path d="M722 372 V396" marker-end="url(#a1)"/>
+          <path d="M1006 372 V396" marker-end="url(#a1)"/>
+        </g>
+        <text x="24" y="366" class="svg-b" fill="#33445c">⑤ 消费层</text>
+        <rect x="24" y="400" width="260" height="76" rx="12" fill="#f4f7fb" stroke="#c9d3e0"/>
+        <text x="154" y="428" text-anchor="middle" class="svg-b" fill="#1f3a6e">看板 / 告警 / SLO</text>
+        <text x="154" y="450" text-anchor="middle" class="svg-s">四层指标 · 值班响应</text>
+        <rect x="308" y="400" width="260" height="76" rx="12" fill="#f4f7fb" stroke="#c9d3e0"/>
+        <text x="438" y="428" text-anchor="middle" class="svg-b" fill="#1f3a6e">数据集 / CI 门禁</text>
+        <text x="438" y="450" text-anchor="middle" class="svg-s">断言 + 采样 judge</text>
+        <rect x="592" y="400" width="260" height="76" rx="12" fill="#f4f7fb" stroke="#c9d3e0"/>
+        <text x="722" y="428" text-anchor="middle" class="svg-b" fill="#0d7a5f">Guardrails 调优</text>
+        <text x="722" y="450" text-anchor="middle" class="svg-s">误拦率 → 阈值 → 回归</text>
+        <rect x="876" y="400" width="260" height="76" rx="12" fill="#f4f7fb" stroke="#c9d3e0"/>
+        <text x="1006" y="428" text-anchor="middle" class="svg-b" fill="#1f3a6e">长期指标</text>
+        <text x="1006" y="450" text-anchor="middle" class="svg-s">Prometheus / 数仓</text>
+      </svg>
+    </div>
+    <div class="figcap">图 1 · 总体架构：一次埋点，Collector 扇出到 Langfuse 与既有 APM；Langfuse 内部摄取异步化，业务请求不等待分析库。</div>
+  </div>
+
+  <h3>2.1 组件职责与选型理由</h3>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>组件</th><th>职责</th><th>选型理由 / 关键约束</th></tr></thead>
+      <tbody>
+        <tr><td>OTel SDK + 自动埋点</td><td>产生 span、进程内脱敏、内存队列批量导出</td><td>标准化埋点，后端可替换；导出必须异步，禁止 SimpleSpanProcessor</td></tr>
+        <tr><td>OTel Collector</td><td>批处理、兜底脱敏、尾部采样、重试缓冲、多后端扇出</td><td>集中管理密钥，应用不直连 Langfuse；解耦厂商</td></tr>
+        <tr><td>Langfuse Web</td><td>UI / API / OTLP 摄取入口</td><td>无状态，可水平扩；只它是对外暴露的服务</td></tr>
+        <tr><td>Langfuse Worker</td><td>消费队列、批量写 ClickHouse、跑评估与导出</td><td>无状态，按队列积压扩容，与 Web 分开伸缩</td></tr>
+        <tr><td>ClickHouse</td><td>traces / observations / scores 的分析存储</td><td>高吞吐写入 + 快速聚合；必须 UTC</td></tr>
+        <tr><td>PostgreSQL</td><td>项目、用户、API Key、Prompt 等事务数据</td><td>用云托管，自动备份；必须 UTC</td></tr>
+        <tr><td>Redis / Valkey</td><td>队列与缓存</td><td>Redis 7+，<code>maxmemory-policy=noeviction</code>，否则队列任务会被淘汰</td></tr>
+        <tr><td>对象存储</td><td>原始事件、多模态附件、批量导出</td><td>摄取第一落点，ClickHouse 故障时数据仍在此，可回放</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="note"><b>为什么不用 Docker Compose 上生产：</b>官方明确 Compose 无高可用、无扩缩、无备份，磁盘损坏即丢数据。它只适合本地评估（建议 4 核 / 16 GiB / 100 GiB 起）。生产用 Helm 或官方 Terraform 模块，四个有状态组件全部托管。</div>
+</section>
+
+<!-- SECTION: s3 -->
+<section class="card" id="s3">
+  <h2>3 · 摄取链路与可靠性设计</h2>
+
+  <div class="fig">
+    <div class="fig-scroll">
+      <svg viewBox="0 0 1160 520" role="img" aria-label="摄取时序与失败降级">
+        <defs>
+          <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#4a3fa8"/></marker>
+          <marker id="a2g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#6b7a90"/></marker>
+        </defs>
+        <!-- lifeline heads -->
+        <g>
+          <rect x="30" y="24" width="160" height="44" rx="10" fill="#eaf0fa" stroke="#a9c0e4"/><text x="110" y="52" text-anchor="middle" class="svg-b" fill="#1f3a6e">业务请求</text>
+          <rect x="220" y="24" width="160" height="44" rx="10" fill="#e7f5ef" stroke="#8fd0b8"/><text x="300" y="52" text-anchor="middle" class="svg-b" fill="#0d7a5f">SDK / Collector</text>
+          <rect x="410" y="24" width="160" height="44" rx="10" fill="#f1eefc" stroke="#b8aeea"/><text x="490" y="52" text-anchor="middle" class="svg-b" fill="#3b2f8f">Langfuse Web</text>
+          <rect x="600" y="24" width="160" height="44" rx="10" fill="#fff4e0" stroke="#f0c27a"/><text x="680" y="52" text-anchor="middle" class="svg-b" fill="#8a4a08">对象存储</text>
+          <rect x="790" y="24" width="160" height="44" rx="10" fill="#fff4e0" stroke="#f0c27a"/><text x="870" y="52" text-anchor="middle" class="svg-b" fill="#8a4a08">Redis 队列</text>
+          <rect x="980" y="24" width="160" height="44" rx="10" fill="#fff4e0" stroke="#f0c27a"/><text x="1060" y="52" text-anchor="middle" class="svg-b" fill="#8a4a08">Worker → CH</text>
+        </g>
+        <g stroke="#c9d3e0" stroke-width="1.4" stroke-dasharray="4 5">
+          <path d="M110 68 V400"/><path d="M300 68 V400"/><path d="M490 68 V400"/><path d="M680 68 V400"/><path d="M870 68 V400"/><path d="M1060 68 V400"/>
+        </g>
+        <!-- messages -->
+        <g fill="none" stroke="#4a3fa8" stroke-width="1.8">
+          <path d="M110 100 H294" marker-end="url(#a2)"/>
+          <path d="M300 140 H484" marker-end="url(#a2)"/>
+          <path d="M490 180 H674" marker-end="url(#a2)"/>
+          <path d="M490 220 H864" marker-end="url(#a2)"/>
+          <path d="M870 296 H1054" marker-end="url(#a2)"/>
+        </g>
+        <path d="M490 258 H116" fill="none" stroke="#6b7a90" stroke-width="1.6" stroke-dasharray="7 5" marker-end="url(#a2g)"/>
+        <path d="M1060 336 C1120 336 1120 372 1060 372" fill="none" stroke="#4a3fa8" stroke-width="1.8" marker-end="url(#a2)"/>
+        <text x="120" y="94" class="svg-l">① 产生 span（入内存队列，立即返回）</text>
+        <text x="310" y="134" class="svg-l">② 批量 flush · OTLP + Basic Auth</text>
+        <text x="500" y="174" class="svg-l">③ 原始事件全量落盘</text>
+        <text x="500" y="214" class="svg-l">④ 仅把引用入队</text>
+        <text x="200" y="252" class="svg-l">⑤ 立即 200 返回，不等分析库</text>
+        <text x="880" y="290" class="svg-l">⑥ 消费队列</text>
+        <text x="900" y="356" class="svg-l">⑦ 取 payload → 批量写 ClickHouse</text>
+        <text x="120" y="330" class="svg-s">业务线程在 ① 之后即继续执行，全链路 fail-open</text>
+
+        <!-- failure band -->
+        <rect x="30" y="412" width="1110" height="88" rx="12" fill="#fdf3f2" stroke="#f0b4ae"/>
+        <text x="48" y="438" class="svg-b" fill="#b3261e">故障时的行为（fail-open 原则）</text>
+        <text x="48" y="462" class="svg-l">· SDK 队列满 / Collector 不可达 → 丢弃并计数告警，业务照常返回</text>
+        <text x="48" y="482" class="svg-l">· Web 挂 → Collector 重试 + 磁盘缓冲；ClickHouse 慢或挂 → 队列积压，原始事件仍在对象存储，恢复后可回放</text>
+        <text x="640" y="462" class="svg-l">· Redis 淘汰队列 → 必须 noeviction</text>
+        <text x="640" y="482" class="svg-l">· 观测全挂 → 业务不受影响，仅丢失可观测性</text>
+      </svg>
+    </div>
+    <div class="figcap">图 2 · 摄取时序：Web 落对象存储 + 入队后立即返回，Worker 异步批写 ClickHouse。这条链路决定了排障顺序与降级策略。</div>
+  </div>
+
+  <h3>3.1 故障影响矩阵</h3>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>故障点</th><th>对业务的影响</th><th>对观测的影响</th><th>处置动作</th></tr></thead>
+      <tbody>
+        <tr><td>SDK 导出失败 / 队列满</td><td>无（异步）</td><td>丢弃部分 span</td><td>暴露 <code>dropped_spans</code> 计数并告警；调大批量与队列</td></tr>
+        <tr><td>Collector 不可用</td><td>无</td><td>上报中断</td><td>多副本 + 本地磁盘持久队列；SDK 侧重试退避</td></tr>
+        <tr><td>Langfuse Web 挂</td><td>无</td><td>UI 与摄取同时不可用</td><td>≥2 副本 + 就绪探针；Collector 缓冲等待恢复</td></tr>
+        <tr><td>Redis 挂 / 淘汰</td><td>无</td><td>队列任务丢失或停滞</td><td>托管高可用 + <code>noeviction</code>；监控队列深度</td></tr>
+        <tr><td>ClickHouse 慢 / 挂</td><td>无</td><td>UI 查不到新 trace</td><td>沿 Blob→队列→Worker→CH 排查；扩 Worker；原始事件可回放</td></tr>
+        <tr><td>对象存储不可用</td><td>无</td><td>摄取失败（第一落点）</td><td>Collector 缓冲重试；这是唯一会导致丢数据的存储故障，需重点保障</td></tr>
+        <tr><td>PostgreSQL 挂</td><td>无</td><td>登录 / 项目 / Prompt 不可用</td><td>托管主备自动切换；RPO ≤ 15min</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="danger"><b>硬性红线：</b>观测 SDK 的任何异常都不得抛进业务调用栈。初始化失败要降级为 no-op tracer，导出失败只记日志与计数，绝不重试阻塞业务线程。</div>
+</section>
+
+<!-- SECTION: s4 -->
+<section class="card" id="s4">
+  <h2>4 · 埋点规范与实现</h2>
+
+  <div class="fig">
+    <div class="fig-scroll">
+      <svg viewBox="0 0 1160 460" role="img" aria-label="Trace span 树结构">
+        <text x="24" y="26" class="svg-b" fill="#33445c">一次 Agent 任务的 span 树</text>
+        <g stroke="#c9d3e0" stroke-width="1.6" fill="none">
+          <path d="M60 92 V404"/><path d="M60 126 H96"/><path d="M60 180 H96"/><path d="M60 236 H96"/><path d="M60 296 H96"/><path d="M60 404 H96"/>
+          <path d="M130 318 V352 H166"/>
+        </g>
+        <rect x="24" y="44" width="330" height="48" rx="10" fill="#eaf0fa" stroke="#a9c0e4"/>
+        <text x="40" y="74" class="svg-b" fill="#1f3a6e">invoke_agent  customer-support</text>
+        <rect x="96" y="104" width="258" height="42" rx="10" fill="#e7f5ef" stroke="#8fd0b8"/>
+        <text x="112" y="130" class="svg-t">guardrail.input（护栏 span）</text>
+        <rect x="96" y="158" width="258" height="42" rx="10" fill="#eaf0fa" stroke="#a9c0e4"/>
+        <text x="112" y="184" class="svg-t">retrieve  向量检索</text>
+        <rect x="96" y="212" width="258" height="48" rx="10" fill="#eaf0fa" stroke="#a9c0e4"/>
+        <text x="112" y="242" class="svg-t">chat  &lt;model&gt;（含 token / 成本）</text>
+        <rect x="96" y="274" width="258" height="42" rx="10" fill="#eaf0fa" stroke="#a9c0e4"/>
+        <text x="112" y="300" class="svg-t">execute_tool  refund_order</text>
+        <rect x="166" y="330" width="230" height="42" rx="10" fill="#e7f5ef" stroke="#8fd0b8"/>
+        <text x="182" y="356" class="svg-t">guardrail.tool（子 span）</text>
+        <rect x="96" y="382" width="258" height="42" rx="10" fill="#e7f5ef" stroke="#8fd0b8"/>
+        <text x="112" y="408" class="svg-t">guardrail.output</text>
+
+        <rect x="420" y="44" width="716" height="380" rx="14" fill="#fcfdff" stroke="#dbe2ec"/>
+        <text x="440" y="74" class="svg-b" fill="#33445c">每类 span 必须携带的属性</text>
+        <text x="440" y="104" class="svg-t">· 公共：service.name / service.version / deployment.environment</text>
+        <text x="440" y="128" class="svg-t">· 业务：app.tenant_id（哈希）/ app.prompt_version / app.release / session_id</text>
+        <text x="440" y="158" class="svg-t">· invoke_agent：gen_ai.operation.name=invoke_agent、gen_ai.agent.name</text>
+        <text x="440" y="182" class="svg-t">· chat：gen_ai.request.model / response.model / provider.name</text>
+        <text x="440" y="206" class="svg-t">   gen_ai.usage.input_tokens / output_tokens / cache_read.input_tokens</text>
+        <text x="440" y="230" class="svg-t">   gen_ai.response.finish_reasons（识别 length 截断）</text>
+        <text x="440" y="260" class="svg-t">· execute_tool：gen_ai.tool.name / gen_ai.tool.call.id（配对调用与结果）</text>
+        <text x="440" y="284" class="svg-t">   app.tool.risk_level / app.tool.reversible / app.tool.amount</text>
+        <text x="440" y="314" class="svg-t">· guardrail.*：rail / stage / verdict / mode / rule / confidence / latency_ms</text>
+        <text x="440" y="344" class="svg-t">· 内容字段 gen_ai.input.messages / output.messages：</text>
+        <text x="440" y="368" class="svg-t">   默认不采集；开启时必须先脱敏，且单独开关 + 单独访问权限</text>
+        <text x="440" y="400" class="svg-s">瞬时判定用 span event；带模型调用、有耗时的检查用独立子 span</text>
+      </svg>
+    </div>
+    <div class="figcap">图 3 · span 树与属性字典：护栏作为子 span 挂在被保护的操作下，工具调用的风险等级与可逆性是后续策略的关键字段。</div>
+  </div>
+
+  <h3>4.1 命名与属性规范（团队必须遵守）</h3>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>类别</th><th>字段</th><th>类型</th><th>必填</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>操作</td><td><code>gen_ai.operation.name</code></td><td>string</td><td>是</td><td>chat / embeddings / invoke_agent / execute_tool</td></tr>
+        <tr><td>模型</td><td><code>gen_ai.request.model</code></td><td>string</td><td>chat 必填</td><td>使用带日期的快照 ID，不用 latest</td></tr>
+        <tr><td>用量</td><td><code>gen_ai.usage.input_tokens</code> 等</td><td>int</td><td>chat 必填</td><td>成本核算唯一来源</td></tr>
+        <tr><td>结束</td><td><code>gen_ai.response.finish_reasons</code></td><td>string[]</td><td>chat 必填</td><td>stop / length / tool_calls</td></tr>
+        <tr><td>工具</td><td><code>gen_ai.tool.name</code> / <code>call.id</code></td><td>string</td><td>tool 必填</td><td>用于把调用与结果配对</td></tr>
+        <tr><td>业务</td><td><code>app.tenant_id</code></td><td>string</td><td>是</td><td>哈希后的租户标识，禁止明文</td></tr>
+        <tr><td>业务</td><td><code>app.prompt_version</code> / <code>app.release</code></td><td>string</td><td>是</td><td>回归归因的关键维度</td></tr>
+        <tr><td>风险</td><td><code>app.tool.reversible</code></td><td>bool</td><td>tool 必填</td><td>不可逆动作必须人工审批</td></tr>
+        <tr><td>护栏</td><td><code>rail</code> / <code>verdict</code> / <code>mode</code></td><td>string</td><td>护栏必填</td><td>mode ∈ {log, enforce}，verdict ∈ {allow, deny, transform, ask, error}</td></tr>
+        <tr><td>内容</td><td><code>gen_ai.input.messages</code></td><td>string</td><td>否</td><td>默认关闭；开启需脱敏 + 审批</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="warn"><b>版本提醒：</b>GenAI 语义约定目前仍标记为 Development，2026 年已独立成 <code>semantic-conventions-genai</code> 仓库并发布 v0.1.0，伴随破坏性变更。<b>把属性名收敛到内部常量模块</b>，升级时只改一处。</div>
+
+  <h3>4.2 Python 初始化（可直接落地）</h3>
+<pre><code># observability/bootstrap.py
+import os, base64, logging
+from opentelemetry import trace
+from opentelemetry.sdk.resources import Resource
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from opentelemetry.sdk.trace.sampling import ParentBased, TraceIdRatioBased
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+
+log = logging.getLogger(__name__)
+
+def init_tracing(service_name: str) -> None:
+    """失败降级为 no-op，绝不抛进业务栈。"""
+    try:
+        resource = Resource.create({
+            "service.name": service_name,
+            "service.version": os.getenv("APP_VERSION", "0.0.0"),
+            "deployment.environment": os.getenv("ENV", "prod"),
+        })
+        # 直连 Langfuse 模式（无 Collector 时）：
+        # endpoint = f"{os.environ['LANGFUSE_HOST']}/api/public/otel/v1/traces"
+        # auth = base64.b64encode(f"{pk}:{sk}".encode()).decode()
+        # exporter = OTLPSpanExporter(endpoint=endpoint,
+        #                             headers={"Authorization": f"Basic {auth}"}, timeout=5)
+        exporter = OTLPSpanExporter(
+            endpoint=os.getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+                              "http://otel-collector:4318/v1/traces"),
+            timeout=5,
+        )
+        provider = TracerProvider(
+            resource=resource,
+            sampler=ParentBased(TraceIdRatioBased(float(os.getenv("TRACE_SAMPLE_RATE", "1.0")))),
+        )
+        provider.add_span_processor(BatchSpanProcessor(
+            exporter,
+            max_queue_size=8192,
+            max_export_batch_size=512,
+            schedule_delay_millis=2000,
+        ))
+        trace.set_tracer_provider(provider)
+    except Exception:
+        log.warning("tracing init failed, fallback to no-op", exc_info=True)
+</code></pre>
+
+  <h3>4.3 业务语义埋点</h3>
+<pre><code>tracer = trace.get_tracer("agent")
+
+with tracer.start_as_current_span("invoke_agent customer-support") as root:
+    root.set_attribute("gen_ai.operation.name", "invoke_agent")
+    root.set_attribute("gen_ai.agent.name", "customer-support")
+    root.set_attribute("gen_ai.conversation.id", session_id)
+    root.set_attribute("app.tenant_id", tenant_hash)
+    root.set_attribute("app.prompt_version", PROMPT_VERSION)
+
+    with tracer.start_as_current_span("execute_tool refund_order") as tool:
+        tool.set_attribute("gen_ai.operation.name", "execute_tool")
+        tool.set_attribute("gen_ai.tool.name", "refund_order")
+        tool.set_attribute("gen_ai.tool.call.id", call_id)
+        tool.set_attribute("app.tool.reversible", False)
+        tool.set_attribute("app.tool.amount", amount)
+
+        verdict = tool_guardrail.check(args)          # 同步内联，fail-closed
+        tool.add_event("guardrail.decision", {
+            "rail": "tool", "stage": "pre_execute",
+            "verdict": verdict.outcome, "mode": verdict.mode,
+            "rule": verdict.rule, "confidence": verdict.score,
+            "latency_ms": verdict.cost_ms,
+        })
+        if verdict.outcome == "deny":
+            tool.set_status(trace.StatusCode.ERROR, "blocked_by_guardrail")
+            raise GuardrailBlocked(verdict.rule)
+</code></pre>
+
+  <h3>4.4 进程内脱敏（第一道，也是最重要的一道）</h3>
+<pre><code># 使用 Langfuse SDK 的 mask_otel_spans：作用于该 client 导出的每一个 span，
+# 包括第三方 OTel 自动埋点产生的 span。
+import re
+from langfuse.types import MaskOtelSpansResult, OtelSpanPatch
+
+CARD  = re.compile(r"\b\d(?:[ -]?\d){12,15}\b")
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
+CONTENT_KEYS = ("gen_ai.input.messages", "gen_ai.output.messages")
+
+def mask_spans(*, params):
+    patches = {}
+    try:
+        for span_id, span in params.spans.items():
+            changed = {}
+            for k, v in span.attributes.items():
+                if isinstance(v, str) and (CARD.search(v) or EMAIL.search(v)):
+                    changed[k] = EMAIL.sub("[email]", CARD.sub("[card]", v))
+            if changed:
+                patches[span_id] = OtelSpanPatch(set_attributes=changed)
+    except Exception:
+        # 关键：masking 函数抛异常会导致整批被丢弃；
+        # 这里选择"异常时删除内容字段"，宁可少数据也不放行原文。
+        for span_id in params.spans:
+            patches[span_id] = OtelSpanPatch(
+                set_attributes={k: "[redacted:mask_error]" for k in CONTENT_KEYS})
+    return MaskOtelSpansResult(span_patches=patches)
+</code></pre>
+  <div class="note">具体类名与参数以你安装的 SDK 版本为准（<code>mask_otel_spans</code> 自 2026 年 6 月起提供）。另有传统的 <code>Langfuse(mask=fn)</code> 作用于 input/output/metadata。<b>脱敏函数必须快</b>：它跑在导出热路径上，只做字段查表和已编译正则。</div>
+
+  <h3>4.5 Collector 配置（兜底脱敏 + 尾部采样 + 扇出）</h3>
+<pre><code>receivers:
+  otlp:
+    protocols:
+      http: { endpoint: 0.0.0.0:4318 }
+      grpc: { endpoint: 0.0.0.0:4317 }
+
+processors:
+  memory_limiter: { check_interval: 1s, limit_mib: 1024, spike_limit_mib: 256 }
+  attributes/redact:            # 兜底：即使某团队漏配 SDK 脱敏也不外泄
+    actions:
+      - { key: gen_ai.input.messages,  action: delete }
+      - { key: gen_ai.output.messages, action: delete }
+  tail_sampling:
+    decision_wait: 10s
+    policies:
+      - { name: errors,   type: status_code,   status_code: { status_codes: [ERROR] } }
+      - { name: slow,     type: latency,       latency: { threshold_ms: 8000 } }
+      - { name: baseline, type: probabilistic, probabilistic: { sampling_percentage: 10 } }
+  batch: { timeout: 5s, send_batch_size: 512 }
+
+exporters:
+  otlphttp/langfuse:
+    endpoint: https://langfuse.corp.example/api/public/otel
+    headers:
+      Authorization: "Basic ${env:LANGFUSE_AUTH}"      # base64(pk:sk)
+      x-langfuse-ingestion-version: "4"
+    sending_queue: { enabled: true, num_consumers: 8, queue_size: 5000 }
+    retry_on_failure: { enabled: true, initial_interval: 2s, max_elapsed_time: 300s }
+  otlphttp/apm:
+    endpoint: https://apm.corp.example:4318
+
+extensions: { health_check: {}, pprof: {} }
+
+service:
+  extensions: [health_check]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, attributes/redact, tail_sampling, batch]
+      exporters: [otlphttp/langfuse, otlphttp/apm]
+</code></pre>
+  <div class="warn"><b>两个取舍要写进规范：</b>① 若业务确实需要保留脱敏后的原文用于调试，就把 <code>attributes/redact</code> 从"删除"改为"仅对未脱敏标记的 span 删除"，并在 SDK 侧统一打标；② 尾部采样会让正常 trace 只留 10%，<b>错误 / 慢 / 高成本 trace 必须 100% 保留</b>，否则事故现场会被采掉。</div>
+
+  <h3>4.6 非 Python 服务</h3>
+  <p>Java / Go / Node 服务不需要 Langfuse SDK，直接用各自语言的 OTel SDK 或 OpenLLMetry / OpenLIT 自动埋点，导出到同一个 Collector 即可。认证串：<code>echo -n "pk-lf-xxx:sk-lf-xxx" | base64</code>。本地 OTLP 端点要求 Langfuse ≥ v3.22.0。</p>
+</section>
+
+<!-- SECTION: s5 -->
+<section class="card" id="s5">
+  <h2>5 · 部署方案与容量规划</h2>
+
+  <div class="fig">
+    <div class="fig-scroll">
+      <svg viewBox="0 0 1160 560" role="img" aria-label="生产部署拓扑">
+        <defs><marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#6b7a90"/></marker></defs>
+        <rect x="20" y="20" width="1120" height="520" rx="18" fill="#fbfcfe" stroke="#c9d3e0" stroke-dasharray="8 6"/>
+        <text x="40" y="48" class="svg-b" fill="#33445c">企业 VPC / 内网（数据不出网）</text>
+
+        <rect x="44" y="66" width="240" height="60" rx="12" fill="#f4f7fb" stroke="#c9d3e0"/>
+        <text x="164" y="92" text-anchor="middle" class="svg-b" fill="#1f3a6e">Ingress / LB</text>
+        <text x="164" y="112" text-anchor="middle" class="svg-s">HTTPS 终止 · WAF · 仅暴露 Web</text>
+
+        <rect x="44" y="150" width="620" height="290" rx="14" fill="#f7f9fc" stroke="#a9c0e4"/>
+        <text x="64" y="176" class="svg-b" fill="#1f3a6e">Kubernetes · namespace: langfuse</text>
+
+        <rect x="64" y="192" width="270" height="96" rx="12" fill="#f1eefc" stroke="#b8aeea"/>
+        <text x="199" y="218" text-anchor="middle" class="svg-b" fill="#3b2f8f">langfuse-web</text>
+        <text x="199" y="238" text-anchor="middle" class="svg-s">Deployment · replicas ≥ 2 · HPA</text>
+        <text x="199" y="256" text-anchor="middle" class="svg-s">2 CPU / 4 GiB 每副本起</text>
+        <text x="199" y="274" text-anchor="middle" class="svg-s">扩缩依据：QPS / UI 并发</text>
+
+        <rect x="364" y="192" width="270" height="96" rx="12" fill="#f1eefc" stroke="#b8aeea"/>
+        <text x="499" y="218" text-anchor="middle" class="svg-b" fill="#3b2f8f">langfuse-worker</text>
+        <text x="499" y="238" text-anchor="middle" class="svg-s">Deployment · replicas ≥ 2 · HPA</text>
+        <text x="499" y="256" text-anchor="middle" class="svg-s">2 CPU / 4 GiB 每副本起</text>
+        <text x="499" y="274" text-anchor="middle" class="svg-s">扩缩依据：队列积压深度</text>
+
+        <rect x="64" y="308" width="270" height="80" rx="12" fill="#e7f5ef" stroke="#8fd0b8"/>
+        <text x="199" y="334" text-anchor="middle" class="svg-b" fill="#0d7a5f">otel-collector</text>
+        <text x="199" y="354" text-anchor="middle" class="svg-s">Deployment ≥ 2 · 4317/4318</text>
+        <text x="199" y="372" text-anchor="middle" class="svg-s">仅集群内可达</text>
+
+        <rect x="364" y="308" width="270" height="80" rx="12" fill="#fff4e0" stroke="#f0c27a"/>
+        <text x="499" y="334" text-anchor="middle" class="svg-b" fill="#8a4a08">Secrets / 配置</text>
+        <text x="499" y="354" text-anchor="middle" class="svg-s">ENCRYPTION_KEY · SALT · NEXTAUTH</text>
+        <text x="499" y="372" text-anchor="middle" class="svg-s">来自密钥管理服务，不入 Git</text>
+
+        <rect x="700" y="150" width="416" height="290" rx="14" fill="#fffaf3" stroke="#f0c27a"/>
+        <text x="720" y="176" class="svg-b" fill="#8a4a08">托管有状态服务（不在 K8s 内）</text>
+        <rect x="720" y="192" width="376" height="52" rx="10" fill="#fff" stroke="#f0c27a"/>
+        <text x="740" y="214" class="svg-t">云数据库 PostgreSQL（主备 + 自动备份，UTC）</text>
+        <text x="740" y="232" class="svg-s">2 CPU / 4 GiB 起</text>
+        <rect x="720" y="254" width="376" height="52" rx="10" fill="#fff" stroke="#f0c27a"/>
+        <text x="740" y="276" class="svg-t">托管 Redis 7+（noeviction，高可用）</text>
+        <text x="740" y="294" class="svg-s">1 CPU / 1.5 GiB 起</text>
+        <rect x="720" y="316" width="376" height="52" rx="10" fill="#fff" stroke="#f0c27a"/>
+        <text x="740" y="338" class="svg-t">ClickHouse（托管 / Operator，UTC）</text>
+        <text x="740" y="356" class="svg-s">2 CPU / 8 GiB 起，大规模 16 GiB+</text>
+        <rect x="720" y="378" width="376" height="46" rx="10" fill="#fff" stroke="#f0c27a"/>
+        <text x="740" y="406" class="svg-t">对象存储 S3 / OSS（版本化 + 生命周期）</text>
+
+        <rect x="44" y="464" width="500" height="56" rx="12" fill="#f4f7fb" stroke="#c9d3e0"/>
+        <text x="294" y="490" text-anchor="middle" class="svg-b" fill="#1f3a6e">企业 IdP（OIDC / SSO）</text>
+        <text x="294" y="509" text-anchor="middle" class="svg-s">统一登录 · 角色映射 · 离职即回收</text>
+        <rect x="580" y="464" width="536" height="56" rx="12" fill="#f4f7fb" stroke="#c9d3e0"/>
+        <text x="848" y="490" text-anchor="middle" class="svg-b" fill="#1f3a6e">出站白名单：LLM Provider（仅评估 / Playground 需要）</text>
+        <text x="848" y="509" text-anchor="middle" class="svg-s">未启用评估时可完全断网运行</text>
+
+        <g fill="none" stroke="#6b7a90" stroke-width="1.8">
+          <path d="M164 126 V144" marker-end="url(#a4)"/>
+          <path d="M334 240 H358" marker-end="url(#a4)"/>
+          <path d="M664 240 H694" marker-end="url(#a4)"/>
+          <path d="M664 348 H694" marker-end="url(#a4)"/>
+          <path d="M199 388 V404 H700 V420 H714" marker-end="url(#a4)"/>
+        </g>
+        <text x="336" y="230" class="svg-l">共享存储</text>
+      </svg>
+    </div>
+    <div class="figcap">图 4 · 生产部署拓扑：应用容器无状态可弹性伸缩，四个有状态组件全部托管；只有 Web 对外暴露，Collector 仅集群内可达。</div>
+  </div>
+
+  <h3>5.1 部署步骤</h3>
+<pre><code># 1) 前置：cert-manager 与 ClickHouse Operator（若自建 CH）
+helm install cert-manager oci://quay.io/jetstack/charts/cert-manager \
+  --namespace cert-manager --create-namespace --set crds.enabled=true
+
+# 2) 命名空间与密钥（密钥来自 KMS / Vault，不写进 values 明文）
+kubectl create namespace langfuse
+kubectl apply -f secret.yaml -n langfuse
+
+# 3) 安装（release 名建议就叫 langfuse，改名需同步调整 Redis 主机名）
+helm install langfuse oci://ghcr.io/langfuse/langfuse-k8s/charts/langfuse \
+  --version &lt;锁定版本&gt; -n langfuse -f values-prod.yaml
+
+# 4) 验证
+kubectl get pods -n langfuse
+kubectl port-forward svc/langfuse-web -n langfuse 3000:3000
+curl -s http://localhost:3000/api/public/health
+</code></pre>
+  <p>首次启动 Web / Worker 会因等待数据库就绪而重启数次，属正常现象（约 5 分钟内稳定）。生产 values 的关键点：<b>关闭内置数据库</b>（<code>postgresql.deploy=false</code> 等）指向托管实例、<b>blob 指向 S3/OSS 而非内置存储</b>、Web/Worker 各 ≥2 副本并配 HPA、Ingress 开 TLS。具体键名以当期 chart 的 <code>values.yaml</code> 为准。</p>
+
+  <h3>5.2 必需环境变量</h3>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>变量</th><th>作用</th><th>注意</th></tr></thead>
+      <tbody>
+        <tr><td><code>ENCRYPTION_KEY</code></td><td>加密存储的 LLM / Gateway 连接凭据</td><td><b>一旦更换，已存凭据全部不可读</b>；必须托管在 KMS 并纳入备份</td></tr>
+        <tr><td><code>SALT</code> / <code>NEXTAUTH_SECRET</code></td><td>哈希与登录会话</td><td>随机 32+ 字符，Web 与 Worker 一致</td></tr>
+        <tr><td><code>DATABASE_URL</code></td><td>PostgreSQL 连接</td><td>服务端时区必须 UTC</td></tr>
+        <tr><td><code>CLICKHOUSE_URL</code> / <code>_USER</code> / <code>_PASSWORD</code></td><td>分析库连接</td><td>集群版另需 <code>CLICKHOUSE_CLUSTER_NAME</code></td></tr>
+        <tr><td><code>REDIS_*</code></td><td>队列与缓存</td><td>Redis 7+，<code>maxmemory-policy=noeviction</code></td></tr>
+        <tr><td><code>LANGFUSE_S3_*</code></td><td>事件 / 媒体 / 导出桶</td><td>三类用途可用不同桶与生命周期</td></tr>
+        <tr><td><code>AUTH_CUSTOM_*</code></td><td>OIDC 单点登录</td><td>对接企业 IdP</td></tr>
+        <tr><td><code>TELEMETRY_ENABLED=false</code></td><td>关闭官方遥测</td><td>内网 / 合规环境建议关闭</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>5.3 容量估算（公式 + 输入值，按假设 A1/A2）</h3>
+<pre><code>observation 总量 = 20 万任务/日 × 8 obs/任务 = 160 万 obs/日
+平均写入速率   = 1,600,000 ÷ 86,400 ≈ 18.5 obs/s
+峰值写入速率   = 18.5 × 4（峰值系数） ≈ 74 obs/s
+原始事件体积   = 160 万 × 4 KiB（假设单条均值） ≈ 6.4 GB/日
+ClickHouse 落盘 = 6.4 GB ÷ 5（假设压缩比） ≈ 1.3 GB/日 → 30 天 ≈ 39 GB
+对象存储      = 6.4 GB/日 × 180 天 ≈ 1.15 TB（转低频后成本更低）
+</code></pre>
+  <div class="warn">上面的 <b>4 KiB / 条、5× 压缩比、4× 峰值系数均为假设值</b>，不是实测。上线首周用真实数据替换后重算，再定副本数与磁盘。<b>官方口径提醒：容量按 observation 数估算，不是按请求数。</b></div>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>组件</th><th>官方最低</th><th>本方案起步（按 A1）</th><th>扩容信号</th></tr></thead>
+      <tbody>
+        <tr><td>web</td><td>2 CPU / 4 GiB</td><td>2 副本 × 2C4G</td><td>QPS、p95 响应</td></tr>
+        <tr><td>worker</td><td>2 CPU / 4 GiB</td><td>2 副本 × 2C4G</td><td>队列深度、Worker CPU</td></tr>
+        <tr><td>PostgreSQL</td><td>2 CPU / 4 GiB</td><td>托管 2C4G 主备</td><td>连接数、慢查询</td></tr>
+        <tr><td>Redis</td><td>1 CPU / 1.5 GiB</td><td>托管 2C4G 高可用</td><td>内存水位、队列长度</td></tr>
+        <tr><td>ClickHouse</td><td>2 CPU / 8 GiB</td><td>托管 4C16G 起</td><td>查询延迟、磁盘水位</td></tr>
+        <tr><td>Collector</td><td>—</td><td>2 副本 × 1C2G</td><td>refused/dropped spans</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- SECTION: s6 -->
+<section class="card" id="s6">
+  <h2>6 · 存储、生命周期与备份</h2>
+  <h3>6.1 分层策略</h3>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>层</th><th>数据</th><th>存储</th><th>保留</th><th>实现方式</th></tr></thead>
+      <tbody>
+        <tr><td>热</td><td>trace / observation / score 明细</td><td>ClickHouse</td><td>30 天</td><td>优先用 Langfuse 项目级 Data Retention；无企业版时用归档作业</td></tr>
+        <tr><td>温</td><td>原始事件、附件、导出</td><td>对象存储</td><td>180 天</td><td>桶生命周期规则：30 天转低频、180 天删除</td></tr>
+        <tr><td>冷</td><td>聚合指标（完成率/成本/拦截率）</td><td>Prometheus / 数仓</td><td>2 年</td><td>每日定时聚合导出，脱离明细保留期</td></tr>
+        <tr><td>永久</td><td>评测数据集样例</td><td>Langfuse 数据集</td><td>长期</td><td><b>trace 到期删除后，已加入数据集的样例仍保留</b></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="note"><b>产品能力边界：</b>自托管默认<b>不自动删除</b>数据；按项目配置保留期（最少 3 天）属企业版功能。若无 License，用外部作业按时间清理，并<b>避免直接改上游表结构</b>——升级时会被迁移覆盖。清理前先把 bad case 落进数据集。</div>
+
+  <h3>6.2 备份与恢复</h3>
+  <ul>
+    <li><b>PostgreSQL</b>：托管自动备份 + PITR，每日全备 + WAL，季度做一次真实恢复演练。</li>
+    <li><b>ClickHouse</b>：副本 + 定期 <code>BACKUP</code> 到对象存储；因其可由原始事件重建，RPO 可放宽。</li>
+    <li><b>对象存储</b>：开版本化 + 跨区冗余（视合规要求），它是唯一不可再生的数据源。</li>
+    <li><b>Redis</b>：明确队列恢复策略；队列丢失意味着部分事件不会被写入 CH，需从对象存储回放。</li>
+    <li><b>密钥</b>：<code>ENCRYPTION_KEY</code> 必须与数据库备份同等对待，丢失即凭据不可解。</li>
+  </ul>
+  <p><b>恢复演练脚本化：</b>季度演练目标 RTO ≤ 2h、RPO ≤ 15min，演练内容包含"从对象存储回放最近 24h 事件到 ClickHouse"。</p>
+</section>
+
+<!-- SECTION: s7 -->
+<section class="card" id="s7">
+  <h2>7 · 安全与合规</h2>
+  <h3>7.1 四层脱敏（纵深防御）</h3>
+  <ol>
+    <li><b>SDK 层（默认必做）</b>：<code>mask_otel_spans</code> / <code>mask=fn</code>，数据在离开进程前就已脱敏，fail-safe。</li>
+    <li><b>Collector 层（兜底）</b>：<code>attributes</code> processor 删除内容字段，防止个别团队漏配。</li>
+    <li><b>服务端强制（企业版）</b>：ingestion masking 回调，对所有客户端一视同仁。</li>
+    <li><b>访问控制层</b>：即便落了原文，也按项目级角色限制可见范围 + 审计。</li>
+  </ol>
+  <div class="danger"><b>内容采集默认关闭。</b><code>gen_ai.input.messages</code> 就是真实发给模型的完整历史，含用户原文。开启需走审批、单独开关、单独权限，并明确保留期。哈希不等于匿名化——候选空间小时仍可被枚举。</div>
+
+  <h3>7.2 认证、授权与网络</h3>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>面</th><th>措施</th></tr></thead>
+      <tbody>
+        <tr><td>登录</td><td>OIDC 对接企业 IdP；关闭公开注册；离职由 IdP 侧统一回收</td></tr>
+        <tr><td>授权</td><td>按业务线划分 project，API Key 一项目一对；项目级角色属企业版</td></tr>
+        <tr><td>密钥</td><td>pk/sk 存 KMS，季度轮换；Collector 集中持有，应用不接触 sk</td></tr>
+        <tr><td>传输</td><td>Ingress 终止 TLS；集群内 mTLS 可选；OTLP 走 HTTPS</td></tr>
+        <tr><td>网络</td><td>只暴露 Web（3000）；PG / Redis / CH / 对象存储禁止公网；出站按需白名单</td></tr>
+        <tr><td>审计</td><td>谁查了哪条 trace、谁改了护栏规则、谁关闭了某条 rail —— 全部留痕（审计日志属企业版）</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- SECTION: s8 -->
+<section class="card" id="s8">
+  <h2>8 · 指标、看板与告警</h2>
+  <h3>8.1 四层指标</h3>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>层</th><th>指标</th><th>计算口径</th><th>告警建议（需按基线替换）</th></tr></thead>
+      <tbody>
+        <tr><td rowspan="4">业务效果</td><td>任务完成率</td><td>达成目标会话 / 总会话</td><td>较 7 日基线跌 2–3pp</td></tr>
+        <tr><td>人工接管率</td><td>HITL 触发 + 转人工 / 总会话</td><td>环比涨 30%</td></tr>
+        <tr><td>平均步数</td><td>execute_tool span 数 / 任务</td><td>突增 50%（死循环）</td></tr>
+        <tr><td>用户打断率</td><td>用户主动取消 / 总会话</td><td>连续 3 日上升</td></tr>
+        <tr><td rowspan="3">输出质量</td><td>Schema 通过率</td><td>确定性断言通过 / 总输出</td><td>&lt; 99%</td></tr>
+        <tr><td>Grounding 率</td><td>有检索依据的回答占比</td><td>低于基线 5pp</td></tr>
+        <tr><td>judge 分数</td><td>采样主观维度评分</td><td>周均值下移</td></tr>
+        <tr><td rowspan="4">性能成本</td><td>端到端 p50/p95/p99</td><td>root span duration</td><td>p95 超 SLO</td></tr>
+        <tr><td>单任务成本</td><td>Σ(token × 单价) / 任务</td><td>环比涨 30%</td></tr>
+        <tr><td>缓存命中率</td><td>cache_read.input_tokens / input_tokens</td><td>低于基线</td></tr>
+        <tr><td>截断率</td><td>finish_reasons 含 length 占比</td><td>&gt; 1%</td></tr>
+        <tr><td rowspan="4">安全护栏</td><td>各 rail 拦截率</td><td>verdict=deny / 该 rail 检查数</td><td>按版本分组突变的</td></tr>
+        <tr><td>误拦率</td><td>人工抽样复核得出</td><td>&gt; 约定上限</td></tr>
+        <tr><td>护栏延迟开销</td><td>各检查 latency_ms p95</td><td>超预算</td></tr>
+        <tr><td>覆盖率</td><td>经过该 rail 的调用 / 全部调用</td><td>&lt; 100% 即告警</td></tr>
+        <tr><td rowspan="2">观测自身</td><td>队列深度 / Worker 滞后</td><td>Redis 队列长度</td><td>持续增长 10 分钟</td></tr>
+        <tr><td>丢弃 span 数</td><td>SDK / Collector dropped 计数</td><td>&gt; 0.1%</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="note"><b>人工接管率往往比成功率更早报警</b>——它说明业务侧已经不信任自动路径了。把它放进值班首屏。</div>
+
+  <h3>8.2 告警规则示例</h3>
+<pre><code>groups:
+- name: agent-observability
+  rules:
+  - alert: IngestionQueueBacklog
+    expr: langfuse_queue_length &gt; 10000
+    for: 10m
+    labels: { severity: warning }
+    annotations:
+      summary: "摄取积压，扩 worker 或查 ClickHouse"
+  - alert: SpanDropRateHigh
+    expr: rate(otelcol_exporter_send_failed_spans[5m])
+          / rate(otelcol_receiver_accepted_spans[5m]) &gt; 0.001
+    for: 5m
+    labels: { severity: critical }
+  - alert: TaskCompletionDrop
+    expr: agent_task_completion_rate &lt; (agent_task_completion_rate_baseline - 0.03)
+    for: 30m
+    labels: { severity: critical }
+</code></pre>
+  <p class="svg-s">指标名以你实际暴露的 exporter 为准；告警必须挂自动动作（降级 / 停量 / 扩缩），不能只发群消息。</p>
+</section>
+
+<!-- SECTION: s9 -->
+<section class="card" id="s9">
+  <h2>9 · 评估体系与 CI 门禁</h2>
+  <h3>9.1 三层评估（顺序不可颠倒）</h3>
+  <ol>
+    <li><b>Tier 1 确定性断言</b>：JSON 合法、必填字段、枚举取值、URL 白名单、无虚构链接。毫秒级、100% 跑、可复现，<b>作为 CI 硬门禁</b>。</li>
+    <li><b>Tier 2 启发式打分</b>：长度、上下文利用率、引用密度。只监控趋势，不阻断。</li>
+    <li><b>Tier 3 LLM-as-judge</b>：只评主观维度，采样跑（如 20%），temperature=0 + 结构化输出；<b>judge 本身也要被评测</b>，它会漂移。</li>
+  </ol>
+<pre><code># ci/test_agent_quality.py
+import json, pytest
+from agent import run_task
+from cases import GOLDEN_CASES     # 含正常样本 / 边界样本 / 对抗样本
+
+@pytest.mark.parametrize("case", GOLDEN_CASES)
+def test_contract(case):
+    out = run_task(case.input)
+    data = json.loads(out)                      # Tier1：可解析
+    assert set(case.required_fields) &lt;= data.keys()
+    assert data["priority"] in {"low", "mid", "high"}
+    assert all(u.host in ALLOWED_DOMAINS for u in extract_urls(out))
+</code></pre>
+  <div class="warn"><b>只测攻击样本是最常见的错误。</b>Golden Dataset 必须同时包含正常业务语料（测误伤）、明确违规语料（测拦截）、对抗语料（换语言 / 谐音 / 拆字 / 越狱模板）。上线门槛用三个数：拦截率、误伤率、p50/p99 延迟。</div>
+
+  <h3>9.2 数据闭环</h3>
+  <p>线上低分 / 投诉 / 护栏拦截的 trace → 一键加入数据集（数据集样例不受 trace 保留期影响）→ 修复 prompt 或规则 → CI 回归 → 灰度发布 → 再看指标。这条闭环是整套观测系统真正的产出。</p>
+</section>
+
+<!-- SECTION: s10 -->
+<section class="card" id="s10">
+  <h2>10 · 与 Guardrails 的联动</h2>
+  <h3>10.1 verdict 事件结构（与 trace 同 ID）</h3>
+<pre><code>{
+  "timestamp": "2026-12-24T14:03:11Z",
+  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "span_id": "00f067aa0ba902b7",
+  "rail": "tool",
+  "stage": "pre_execute",
+  "check": "amount_threshold",
+  "verdict": "ask",
+  "mode": "enforce",
+  "effective_outcome": "pending_human",
+  "rule": "refund_gt_500",
+  "confidence": 0.99,
+  "latency_ms": 3,
+  "app_version": "2.31.0",
+  "model": "gpt-4o-2024-08-06"
+}
+</code></pre>
+  <p><b>两个字段必须分开记：</b><code>verdict</code>（规则判定）与 <code>effective_outcome</code>（实际生效结果）。log 模式下判定 deny 但实际 allow，这正是灰度期最需要的数据。</p>
+
+  <h3>10.2 上线路径：detect → 评估 → enforce</h3>
+  <ol>
+    <li>新规则一律先以 <b>log / shadow</b> 模式上线，只记录不阻断。</li>
+    <li>用真实流量统计命中量与误拦率（人工抽样复核），并观察 p95 延迟开销。</li>
+    <li>达标后按规则逐条切 <b>enforce</b>；不可逆动作的护栏从第一天就 enforce，不走灰度。</li>
+    <li>每条规则都要有<b>逃生舱</b>：可一键关闭，且关闭动作留痕。</li>
+  </ol>
+  <div class="danger"><b>影子模式必须隔离写操作。</b>号称"结果不生效"但工具调用直连生产下游，是最容易埋的雷——影子期写工具必须路由到沙箱或禁用。</div>
+</section>
+
+<!-- SECTION: s11 -->
+<section class="card" id="s11">
+  <h2>11 · 落地路线图</h2>
+  <div class="fig">
+    <div class="fig-scroll">
+      <svg viewBox="0 0 1160 320" role="img" aria-label="实施路线图">
+        <g stroke="#e6ecf4" stroke-width="1">
+          <path d="M240 60 V270"/><path d="M390 60 V270"/><path d="M540 60 V270"/><path d="M690 60 V270"/><path d="M840 60 V270"/><path d="M990 60 V270"/>
+        </g>
+        <text x="240" y="50" text-anchor="middle" class="svg-s">W1</text>
+        <text x="390" y="50" text-anchor="middle" class="svg-s">W2</text>
+        <text x="540" y="50" text-anchor="middle" class="svg-s">W3</text>
+        <text x="690" y="50" text-anchor="middle" class="svg-s">W4</text>
+        <text x="840" y="50" text-anchor="middle" class="svg-s">W5</text>
+        <text x="990" y="50" text-anchor="middle" class="svg-s">W6</text>
+
+        <text x="24" y="92" class="svg-t">P0 不可逆动作硬护栏</text>
+        <rect x="240" y="76" width="150" height="24" rx="8" fill="#b3261e"/>
+        <text x="315" y="93" text-anchor="middle" font-size="11.5" fill="#fff">工具边界 + HITL</text>
+
+        <text x="24" y="132" class="svg-t">P1 埋点与平台部署</text>
+        <rect x="240" y="116" width="300" height="24" rx="8" fill="#1f3a6e"/>
+        <text x="390" y="133" text-anchor="middle" font-size="11.5" fill="#fff">OTel SDK / Collector / Helm 上生产</text>
+
+        <text x="24" y="172" class="svg-t">P2 看板与告警</text>
+        <rect x="390" y="156" width="300" height="24" rx="8" fill="#4a3fa8"/>
+        <text x="540" y="173" text-anchor="middle" font-size="11.5" fill="#fff">四层指标 · SLO · 值班响应</text>
+
+        <text x="24" y="212" class="svg-t">P3 数据集与 CI 门禁</text>
+        <rect x="540" y="196" width="300" height="24" rx="8" fill="#0d7a5f"/>
+        <text x="690" y="213" text-anchor="middle" font-size="11.5" fill="#fff">Golden Dataset · 断言 · 采样 judge</text>
+
+        <text x="24" y="252" class="svg-t">P4 护栏灰度与闭环</text>
+        <rect x="690" y="236" width="300" height="24" rx="8" fill="#b45309"/>
+        <text x="840" y="253" text-anchor="middle" font-size="11.5" fill="#fff">detect → 误拦率评估 → enforce</text>
+
+        <text x="240" y="296" class="svg-s">里程碑：首条 trace 可见</text>
+        <text x="540" y="296" class="svg-s">里程碑：告警可触发</text>
+        <text x="840" y="296" class="svg-s">里程碑：CI 可卡合并</text>
+      </svg>
+    </div>
+    <div class="figcap">图 5 · 六周路线图：P0 是硬前置（不可逆动作），观测先行拿到基线，护栏最后从 log 切 enforce。</div>
+  </div>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>阶段</th><th>交付物</th><th>验收标准</th></tr></thead>
+      <tbody>
+        <tr><td>P0（第 1 周前半）</td><td>工具参数 schema 校验、权限白名单、不可逆动作 HITL</td><td>构造越权 / 超额调用，100% 被拦或转审批</td></tr>
+        <tr><td>P1（W1–W2）</td><td>埋点 SDK 包、Collector、Langfuse 生产实例</td><td>任一请求可在 UI 还原完整 span 树；埋点延迟 p99 &lt; 5ms</td></tr>
+        <tr><td>P2（W2–W3）</td><td>四张看板 + 告警 + 值班手册</td><td>人为注入故障，告警在 5 分钟内触发并带动作</td></tr>
+        <tr><td>P3（W3–W4）</td><td>Golden Dataset + CI 断言</td><td>提交一个劣化 prompt，CI 必须失败</td></tr>
+        <tr><td>P4（W5–W6）</td><td>护栏 verdict 接入 + 灰度切换流程</td><td>能算出每条 rail 的误拦率，并完成一次 enforce 切换</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- SECTION: s12 -->
+<section class="card" id="s12">
+  <h2>12 · 成本估算</h2>
+  <p>软件许可：<b>Langfuse 开源核心 MIT，自托管无用量限制、零许可费</b>；审计日志、项目级角色、服务端脱敏、SCIM、保留策略等属企业版，需另行采购。</p>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>项</th><th>规格（按 A1）</th><th>数量</th><th>成本口径</th></tr></thead>
+      <tbody>
+        <tr><td>K8s 工作节点</td><td>web×2 + worker×2 + collector×2 ≈ 12 vCPU / 24 GiB</td><td>3–4 节点</td><td>按云厂商 ECS/ACK 报价</td></tr>
+        <tr><td>PostgreSQL</td><td>托管 2C4G 主备</td><td>1</td><td>托管数据库报价</td></tr>
+        <tr><td>Redis</td><td>托管 2C4G 高可用</td><td>1</td><td>托管缓存报价</td></tr>
+        <tr><td>ClickHouse</td><td>4C16G 起，磁盘 ~40 GB/30 天</td><td>1 集群</td><td>托管 CH 或自建节点</td></tr>
+        <tr><td>对象存储</td><td>~1.15 TB/180 天 + 请求费</td><td>—</td><td>标准转低频后显著下降</td></tr>
+        <tr><td>评估用 LLM</td><td>采样 judge，按 20% 抽样</td><td>—</td><td>token 计费，可小额封顶</td></tr>
+        <tr><td><b>人力</b></td><td>初始搭建 + 持续运维</td><td>—</td><td><b>通常是自托管的最大成本项</b></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="warn">本表只给<b>资源清单与计算口径</b>，不填具体金额——云厂商单价、折扣、区域差异很大，填死数字会误导预算。把上表规格代入你们云的报价器即可得月度金额。<b>决策提醒：若没有能长期运维 ClickHouse 的人，自托管的总拥有成本可能高于 SaaS。</b></div>
+</section>
+
+<!-- SECTION: s13 -->
+<section class="card" id="s13">
+  <h2>13 · 风险与已知坑</h2>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>#</th><th>坑</th><th>现象</th><th>对策</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>数据库非 UTC</td><td>数据写入成功但 UI 查不到 / 时间偏移</td><td>PG 与 CH 服务端一律 UTC，上线前实测验证</td></tr>
+        <tr><td>2</td><td>托管 CH 集群名不是 <code>default</code></td><td>迁移建表失败（SQL 硬编码 ON CLUSTER default）</td><td>迁移前渲染替换集群名，不改上游 SQL（社区实践）</td></tr>
+        <tr><td>3</td><td>Redis 淘汰策略</td><td>队列任务被 evict，事件永不落库</td><td><code>maxmemory-policy=noeviction</code> + 内存告警</td></tr>
+        <tr><td>4</td><td>masking 函数抛异常</td><td><b>整批 span 被丢弃</b></td><td>函数内 try/except；异常时删内容字段而非放行</td></tr>
+        <tr><td>5</td><td>头部随机采样</td><td>偶发错误现场被采掉，无法复盘</td><td>尾部采样：错误 / 慢 / 高成本全留</td></tr>
+        <tr><td>6</td><td>同步导出</td><td>业务 p99 被观测拖高</td><td>只用 BatchSpanProcessor；导出超时 5s</td></tr>
+        <tr><td>7</td><td><code>ENCRYPTION_KEY</code> 变更</td><td>已存 LLM 凭据全部不可读</td><td>KMS 托管 + 备份 + 变更评审</td></tr>
+        <tr><td>8</td><td>GenAI 语义约定变更</td><td>升级后属性名对不上，看板失效</td><td>属性名收敛到常量模块，锁 SDK 版本</td></tr>
+        <tr><td>9</td><td>把 judge 放进同步链路</td><td>贵、慢、不可复现</td><td>judge 只在离线 / 采样跑</td></tr>
+        <tr><td>10</td><td>护栏只测攻击样本</td><td>误拦正常业务，最终被整体绕过</td><td>数据集必须含正常样本 + 逃生舱</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- SECTION: s14 -->
+<section class="card" id="s14">
+  <h2>14 · 上线验收清单</h2>
+  <h3>技术项</h3>
+  <ul>
+    <li>☐ Web / Worker 各 ≥2 副本，HPA 生效，滚动更新不中断摄取</li>
+    <li>☐ PG / CH 实测 UTC；Redis 实测 noeviction</li>
+    <li>☐ Ingress TLS 生效；PG/CH/Redis/对象存储无公网入口</li>
+    <li>☐ 密钥全部来自 KMS，仓库中无明文；<code>ENCRYPTION_KEY</code> 已备份</li>
+    <li>☐ 内容字段默认关闭；开启路径已脱敏并有审批记录</li>
+    <li>☐ Collector 扇出到 Langfuse 与 APM 均验证通过</li>
+    <li>☐ 尾部采样验证：注入一个错误请求，确认 100% 保留</li>
+  </ul>
+  <h3>演练项</h3>
+  <ul>
+    <li>☐ 杀掉 Web 一个副本 → 摄取不中断</li>
+    <li>☐ 停 ClickHouse 5 分钟 → 业务无影响，恢复后事件可回放</li>
+    <li>☐ Collector 全挂 → 业务 p99 无变化，dropped 计数告警触发</li>
+    <li>☐ PG 主备切换 → RTO / RPO 达标</li>
+    <li>☐ 从对象存储回放最近 24h 事件成功</li>
+  </ul>
+  <h3>业务项</h3>
+  <ul>
+    <li>☐ 任一投诉可在 5 分钟内还原完整链路</li>
+    <li>☐ 四层看板齐全，告警带自动动作与值班人</li>
+    <li>☐ Golden Dataset ≥ 数百条，含正常 / 边界 / 对抗三类</li>
+    <li>☐ 提交劣化 prompt，CI 门禁能拦住</li>
+    <li>☐ 每条 rail 能算出误拦率，且有一键关闭 + 留痕</li>
+  </ul>
+  <div class="note"><b>回滚策略：</b>观测组件与业务解耦，回滚只需把 SDK 采样率置 0 或关闭 exporter，业务无需发版。平台侧用 Helm 版本回退，数据存储在托管服务中不受影响。</div>
+</section>
+
+<footer>本方案中的产品能力、端点、配置项与最低规格来自 Langfuse / OpenTelemetry 官方文档与公开实践资料（检索时点 2026-12-24）；厂商迭代较快，实施前请以当期官方文档核对。标注为"假设 / 建议值"的数字需用你们的真实基线替换。</footer>
+
+</div>
+</body>
+</html>
