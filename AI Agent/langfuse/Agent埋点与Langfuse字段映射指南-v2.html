@@ -1,0 +1,1115 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent 埋点与 Langfuse 字段映射指南 v2 · 送什么 / 送到哪 / 怎么分析</title>
+<style>
+  :root{
+    --ink:#122033; --muted:#5b6b80; --line:#dbe2ec; --bg:#f4f6fa;
+    --app:#1f3a6e; --app-bg:#eaf0fa; --app-line:#a9c0e4;
+    --col:#0d7a5f; --col-bg:#e7f5ef; --col-line:#8fd0b8;
+    --lf:#4a3fa8; --lf-bg:#f1eefc; --lf-line:#b8aeea;
+    --warn:#b45309; --warn-bg:#fff4e0; --warn-line:#f0c27a;
+    --danger:#b3261e;
+    --card:#fff; --code-bg:#0f1b2d; --code-fg:#e6edf6;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth;scroll-padding-top:20px}
+  html,body{margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);line-height:1.75;font-size:15px;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+    padding:26px 16px 90px}
+  .page{max-width:1360px;margin:0 auto}
+  header.hero{background:linear-gradient(135deg,#0d7a5f,#1f3a6e);color:#fff;border-radius:20px;padding:28px 30px;margin-bottom:18px}
+  header.hero h1{margin:0 0 8px;font-size:clamp(21px,3vw,30px);line-height:1.35}
+  header.hero p{margin:0;opacity:.93;font-size:14px}
+  .meta{display:flex;flex-wrap:wrap;gap:8px 10px;margin-top:14px}
+  .meta span{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:3px 12px;font-size:12.5px}
+  .tldr{background:linear-gradient(135deg,#f7f5fe,#eaf0fa);border:1px solid var(--lf-line);border-radius:18px;padding:20px 24px;margin-bottom:20px}
+  .tldr h2{margin:0 0 10px;font-size:17px;border:none;padding:0}
+  .tldr .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}
+  .tldr .item{background:rgba(255,255,255,.78);border:1px solid #e2e6f2;border-radius:12px;padding:10px 14px;font-size:13.6px}
+  .tldr b{color:var(--lf)}
+  .tldr .kicker{font-size:13px;color:#3b2f8f;margin-top:12px;padding-top:10px;border-top:1px dashed var(--lf-line)}
+
+  .shell{display:grid;grid-template-columns:236px minmax(0,1fr);gap:20px;align-items:start}
+  nav.side{position:sticky;top:18px;max-height:calc(100vh - 36px);overflow-y:auto;background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px 12px;font-size:13px;box-shadow:0 8px 24px rgba(18,32,51,.05)}
+  nav.side .grp{font-size:11.5px;color:var(--muted);letter-spacing:.08em;padding:10px 8px 4px;font-weight:600}
+  nav.side a{display:block;text-decoration:none;color:#33445c;border-radius:8px;padding:5px 9px;margin:1px 0;border-left:3px solid transparent}
+  nav.side a:hover{background:#f4f7fb;color:var(--app)}
+  nav.side a.active{background:var(--lf-bg);border-left-color:var(--lf);color:#3b2f8f;font-weight:600}
+  nav.side .prog{height:4px;background:#eef2f8;border-radius:4px;margin:8px 8px 2px;overflow:hidden}
+  nav.side .prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#0d7a5f,#4a3fa8);border-radius:4px}
+  main{min-width:0}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:0 8px 24px rgba(18,32,51,.05);padding:22px 24px;margin-bottom:20px}
+  h2{font-size:20px;margin:0 0 12px;padding-bottom:8px;border-bottom:2px solid #eef2f8;scroll-margin-top:16px}
+  h3{font-size:16.5px;margin:22px 0 8px;scroll-margin-top:16px}
+  h4{font-size:14.5px;margin:16px 0 6px;color:#33445c}
+  p{margin:8px 0}
+  ul,ol{margin:8px 0;padding-left:22px}
+  li{margin:4px 0}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.8px;background:#f2f5f9;padding:1px 5px;border-radius:4px;word-break:break-word}
+  pre{position:relative;background:var(--code-bg);color:var(--code-fg);border-radius:12px;padding:14px 16px;overflow-x:auto;font-size:12.6px;line-height:1.6;margin:10px 0}
+  pre code{background:none;color:inherit;padding:0;font-size:12.6px}
+  .copy-btn{position:absolute;top:8px;right:8px;background:rgba(255,255,255,.12);color:#dbe6f5;border:1px solid rgba(255,255,255,.2);border-radius:7px;font-size:11.5px;padding:3px 9px;cursor:pointer;font-family:inherit}
+  .copy-btn:hover{background:rgba(255,255,255,.22)}
+  .copy-btn.done{color:#8fd0b8;border-color:#8fd0b8}
+  .table-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:10px 0;border-radius:12px;border:1px solid #e6ecf4}
+  table{border-collapse:separate;border-spacing:0;width:100%;min-width:700px;font-size:13.3px}
+  th,td{padding:9px 12px;border-bottom:1px solid #eef2f7;text-align:left;vertical-align:top}
+  thead th{background:#f4f7fb;font-weight:600;white-space:nowrap;position:sticky;top:0;z-index:2}
+  tbody tr:last-child td{border-bottom:none}
+  tbody tr:hover td{background:#fbfcff}
+  td code{font-size:12.2px}
+  table.wide th:first-child,table.wide td:first-child{position:sticky;left:0;background:#fff;z-index:1;box-shadow:1px 0 0 #eef2f7}
+  table.wide thead th:first-child{background:#f4f7fb;z-index:3}
+  .tag{display:inline-block;padding:1px 9px;border-radius:999px;font-size:11.5px;border:1px solid;white-space:nowrap}
+  .t-p0{color:#b3261e;border-color:#f0b4ae;background:#fdecea}
+  .t-p1{color:#b45309;border-color:#f0c27a;background:#fff4e0}
+  .t-p2{color:#1f3a6e;border-color:#a9c0e4;background:#eaf0fa}
+  .t-no{color:#5b6b80;border-color:#c9d3e0;background:#f4f7fb}
+  .t-lf{color:#4a3fa8;border-color:#b8aeea;background:#f1eefc}
+  .t-ok{color:#0d7a5f;border-color:#8fd0b8;background:#e7f5ef}
+  .note,.warn,.danger{border-left:4px solid var(--lf);background:#f7f5fe;padding:10px 14px;border-radius:0 10px 10px 0;margin:12px 0;font-size:13.6px}
+  .warn{border-left-color:var(--warn);background:#fffaf0}
+  .danger{border-left-color:var(--danger);background:#fdf3f2}
+  .fig{margin:14px 0 6px;border:1px solid #e6ecf4;border-radius:14px;background:#fcfdff;padding:10px}
+  .fig-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .fig svg{display:block;width:100%;height:auto;min-width:840px}
+  .figcap{font-size:12.5px;color:var(--muted);padding:8px 6px 2px}
+  .toc{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px}
+  .toc a{display:block;text-decoration:none;color:#33445c;background:#f7f9fc;border:1px solid #e6ecf4;border-radius:10px;padding:8px 12px;font-size:13.5px}
+  .toc a:hover{border-color:#a9c0e4;color:var(--app)}
+  .svg-t{font-size:12.5px;fill:#122033}
+  .svg-b{font-size:14px;font-weight:700}
+  .svg-s{font-size:11.5px;fill:#5b6b80}
+  .svg-m{font-size:11.5px;font-family:ui-monospace,Menlo,Consolas,monospace;fill:#33445c}
+  .split{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .box{border:1px solid #e6ecf4;border-radius:12px;padding:12px 16px;background:#fcfdff}
+  .box h4{margin-top:0}
+  .appendix{background:linear-gradient(180deg,#fff,#fafbfe)}
+  .badge{display:inline-block;background:var(--lf-bg);color:#3b2f8f;border:1px solid var(--lf-line);border-radius:6px;font-size:11.5px;padding:1px 8px;margin-left:8px;vertical-align:middle;font-weight:600}
+  .badge.new{background:var(--col-bg);color:#0d7a5f;border-color:var(--col-line)}
+  .badge.fix{background:var(--warn-bg);color:#8a4a08;border-color:var(--warn-line)}
+  .backtop{position:fixed;right:22px;bottom:22px;width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--app);box-shadow:0 6px 18px rgba(18,32,51,.14);cursor:pointer;font-size:17px;display:none;z-index:20}
+  footer{color:#7a8aa0;font-size:12.5px;text-align:center;padding:14px 10px;max-width:1000px;margin:0 auto}
+  footer a{color:#4a3fa8}
+  @media (max-width:1000px){
+    .shell{grid-template-columns:1fr}
+    nav.side{position:static;max-height:none;display:flex;flex-wrap:wrap;gap:2px;padding:10px}
+    nav.side .grp,nav.side .prog{display:none}
+    nav.side a{border-left:none;padding:4px 8px;font-size:12.5px}
+    .split{grid-template-columns:1fr}
+  }
+  @media (max-width:640px){body{padding:16px 10px 60px;font-size:14.5px}.card{padding:16px 14px}header.hero{padding:20px 18px}.tldr{padding:16px}}
+  @media print{
+    body{background:#fff;padding:0;font-size:11.5pt}
+    nav.side,.backtop,.copy-btn{display:none!important}
+    .shell{display:block}
+    .card,.tldr,.fig{box-shadow:none;break-inside:avoid;page-break-inside:avoid}
+    .table-scroll{overflow:visible}
+    .fig svg{min-width:0}
+    header.hero{background:#1f3a6e!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+<header class="hero">
+  <h1>Agent 埋点与 Langfuse 字段映射指南 <span style="opacity:.75;font-weight:400">v2</span></h1>
+  <p>按你当前的认知缺口重排：<b>送什么 → 送到哪 → 能分析什么 → 怎么落地</b>；已掌握的部署、SDK 集成、埋点方式、span 定义降级为附录</p>
+  <div class="meta">
+    <span>v2.0 · 2026-12-27</span><span>字段口径核对：Langfuse 官方 OTel / v4 迁移文档</span><span>配套：企业级 Agent 可观测性技术方案 · langfuse-observability-design.md</span>
+  </div>
+</header>
+
+<div class="tldr">
+  <h2>TL;DR · 五句话抓住全部结论</h2>
+  <div class="grid">
+    <div class="item"><b>① 一个字段决定一个分析能力。</b>没送的字段，对应的视图和结论永远做不了，所以 P0/P1 要在埋点阶段一次定好。</div>
+    <div class="item"><b>② 载体是 span 属性。</b>你写什么 key，决定 Langfuse 把它放进一等字段、可筛选 metadata，还是不可筛选的兜底对象。</div>
+    <div class="item"><b>③ 业务维度必须带前缀。</b><code>langfuse.trace.metadata.*</code> / <code>langfuse.observation.metadata.*</code> 才可筛选；裸 key 掉进 <code>metadata.attributes</code>。</div>
+    <div class="item"><b>④ v4 查的是 observation。</b>user / session / tags / metadata / version 要复制到<b>每个 span</b>，只写根 span 会导致聚合结果不全。</div>
+    <div class="item"><b>⑤ 根观测承载整体 I/O。</b>v4 已弃用 trace.input / output；整体请求与最终答复放在<b>根 observation</b> 的 input / output。</div>
+  </div>
+  <div class="kicker"><b>最小 P0 集（8 项）：</b>observation.type · 起止时间 · 稳定 name · 模型名 · token 用量 · 根观测 input/output · level + statusMessage · environment。少任一项，Langfuse 的一项核心能力就废掉。</div>
+</div>
+
+<div class="shell">
+<nav class="side" id="nav">
+  <div class="prog"><i id="progbar"></i></div>
+  <div class="grp">主答案 · 你还没解决的部分</div>
+  <a href="#s0">0 · 阅读指引：已知 vs 待补</a>
+  <a href="#s1">1 · 数据契约：到底送什么</a>
+  <a href="#s2">2 · 三层映射总表（核心）</a>
+  <a href="#s3">3 · 最小可运行实现</a>
+  <a href="#s4">4 · 分析菜谱：字段→结论</a>
+  <a href="#s5">5 · 落地到本项目</a>
+  <a href="#s6">6 · 机制、自检与常见坑</a>
+  <div class="grp">附录 · 你已掌握，查证用</div>
+  <a href="#a1">A · 五种埋点方式对比</a>
+  <a href="#a2">B · Span 定义规范</a>
+  <a href="#a3">C · 完整 trace 树示例</a>
+  <a href="#a4">D · 传输口径与更正</a>
+  <a href="#a5">E · v1 → v2 优化说明</a>
+</nav>
+
+<main>
+
+<!-- ============ s0 ============ -->
+<section class="card" id="s0">
+  <h2>0 · 阅读指引：把你已有的认知和本文对齐</h2>
+  <div class="split">
+    <div class="box">
+      <h4 style="color:#0d7a5f">你已经知道的（本文降级为附录）</h4>
+      <ul>
+        <li>Langfuse 的部署形态与独立组件</li>
+        <li>Agent 集成 SDK 上报数据（OTLP / 异步批量）</li>
+        <li>自动埋点、装饰器、上下文管理器等几种方式</li>
+        <li>span / trace / observation 的基本概念</li>
+      </ul>
+      <p style="font-size:13px;color:var(--muted);margin-bottom:0">→ 需要时查 <a href="#a1">附录 A</a>、<a href="#a2">附录 B</a>，不必从头读。</p>
+    </div>
+    <div class="box">
+      <h4 style="color:#4a3fa8">本文主攻的四个缺口（第 1–6 章）</h4>
+      <ul>
+        <li><b>送什么</b>：哪些数据重要、Langfuse 需要什么（第 1 章）</li>
+        <li><b>送到哪</b>：源数据 → span 属性 → Langfuse 字段的对应关系（第 2 章）</li>
+        <li><b>怎么送</b>：一份可复制的最小实现 + 本项目落地清单（第 3、5 章）</li>
+        <li><b>能分析什么</b>：字段 → 视图 → 结论 → 动作的闭环（第 4 章）</li>
+      </ul>
+    </div>
+  </div>
+  <div class="note"><b>一句话理解两侧关系：</b>OTel 只知道"这是一次调用、耗时 50ms"；Langfuse 在此之上补 Agent 语义——"这是一次 LLM 调用，用了 n 个 token、花了 m 元、属于哪个用户哪次会话"。<b>补齐的方式就是属性映射</b>：你在 span 上写什么 key，决定 Langfuse 把它放进哪个字段，进而决定你能不能按它筛选、聚合、建看板。</div>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>术语</th><th>英文</th><th>在本文里的角色</th></tr></thead>
+      <tbody>
+        <tr><td>埋点 / 插桩</td><td>instrumentation</td><td>采集代码本身；自动的叫 auto-instrumentation，手写的叫 manual instrumentation</td></tr>
+        <tr><td>跨度</td><td>span</td><td>一段有起止时间的操作单元，OTel 的基本单位；<b>属性挂在它上面</b></td></tr>
+        <tr><td>链路</td><td>trace</td><td>共享同一个 trace_id 的一组 span，构成一棵树</td></tr>
+        <tr><td>观测</td><td>observation</td><td><b>Langfuse 对 span 的叫法</b>，并额外赋予业务类型（generation / tool / agent…）</td></tr>
+        <tr><td>会话</td><td>session</td><td>把多个 trace 归到一次对话 / 一个任务</td></tr>
+        <tr><td>评分</td><td>score</td><td>挂在 trace 或 observation 上的评估结果；<b>走专用 Scores API，不是 span 属性</b></td></tr>
+        <tr><td>属性</td><td>attributes</td><td>span 上的键值对，是映射到 Langfuse 字段的<b>唯一载体</b></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============ s1 ============ -->
+<section class="card" id="s1">
+  <h2>1 · 数据契约：到底送什么 <span class="badge new">前置</span></h2>
+  <p>按"<b>不送就废掉某项能力</b>"的程度排序。先看因果链，再定字段清单。</p>
+
+  <h3>1.1 因果链图：从代码变量到看板结论</h3>
+  <div class="fig">
+    <div class="fig-scroll">
+      <svg viewBox="0 0 1160 330" role="img" aria-label="源数据到分析结论的四段因果链">
+        <defs><marker id="arA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#6b7a90"/></marker></defs>
+        <text x="24" y="26" class="svg-b" fill="#33445c">缺任何一段，后面的分析都断链</text>
+        <g>
+          <rect x="24" y="46" width="250" height="112" rx="13" fill="#e7f5ef" stroke="#8fd0b8"/>
+          <text x="44" y="72" class="svg-b" fill="#0d7a5f">① Agent 运行时源数据</text>
+          <text x="44" y="96" class="svg-m">messages / out.message / usage</text>
+          <text x="44" y="114" class="svg-m">user_msg / session_id / tenant</text>
+          <text x="44" y="132" class="svg-m">tool args / verdict / prompt_ver</text>
+          <text x="44" y="150" class="svg-s">从业务对象、SDK 响应、上下文里取</text>
+
+          <rect x="304" y="46" width="250" height="112" rx="13" fill="#f1eefc" stroke="#b8aeea"/>
+          <text x="324" y="72" class="svg-b" fill="#3b2f8f">② OTel span 属性</text>
+          <text x="324" y="96" class="svg-m">langfuse.observation.input</text>
+          <text x="324" y="114" class="svg-m">langfuse.trace.metadata.*</text>
+          <text x="324" y="132" class="svg-m">langfuse.user.id / .session.id</text>
+          <text x="324" y="150" class="svg-s">写什么 key 决定落到哪个字段</text>
+
+          <rect x="584" y="46" width="250" height="112" rx="13" fill="#eaf0fa" stroke="#a9c0e4"/>
+          <text x="604" y="72" class="svg-b" fill="#1f3a6e">③ Langfuse 一等字段</text>
+          <text x="604" y="96" class="svg-m">observation.input / model / usage</text>
+          <text x="604" y="114" class="svg-m">trace.userId / sessionId / tags</text>
+          <text x="604" y="132" class="svg-m">metadata.tenant_id（可筛选）</text>
+          <text x="604" y="150" class="svg-s">observations 表每行都带 trace 级副本</text>
+
+          <rect x="864" y="46" width="272" height="112" rx="13" fill="#fff4e0" stroke="#f0c27a"/>
+          <text x="884" y="72" class="svg-b" fill="#8a4a08">④ UI 视图 → 结论 → 动作</text>
+          <text x="884" y="96" class="svg-t">Trace 树 / Dashboard / Sessions</text>
+          <text x="884" y="114" class="svg-t">Users / Prompt 对比 / Experiments</text>
+          <text x="884" y="132" class="svg-t">按 model / metadata 分组看 cost</text>
+          <text x="884" y="150" class="svg-s">换模型、回滚 prompt、收紧权限</text>
+        </g>
+        <g fill="none" stroke="#6b7a90" stroke-width="1.8">
+          <path d="M274 102 H298" marker-end="url(#arA)"/><path d="M554 102 H578" marker-end="url(#arA)"/><path d="M834 102 H858" marker-end="url(#arA)"/>
+        </g>
+        <rect x="24" y="184" width="1112" height="128" rx="13" fill="#f7f9fc" stroke="#c9d3e0"/>
+        <text x="44" y="210" class="svg-b" fill="#33445c">三种"送了但没用上"的断点（对应第 6 章机制）</text>
+        <text x="44" y="236" class="svg-t">断点 A：用了裸 key → 落进 metadata.attributes，能看但不可筛选、不可聚合、不可建看板</text>
+        <text x="44" y="258" class="svg-t">断点 B：user / session / metadata 只写在根 span → 按子 observation 聚合时结果不全</text>
+        <text x="44" y="280" class="svg-t">断点 C：type 写成 llm / 缺起止时间 → 摄取期被静默改写，成本与延迟视图为空，且不会报错</text>
+        <text x="44" y="302" class="svg-s">所以"送什么"和"怎么写 key"是同一个问题：第 2 章的三层映射表就是这张因果链的展开。</text>
+      </svg>
+    </div>
+    <div class="figcap">图 A · 新增。v1 有"埋点方式对比图"和"类型决策图"，却没有把"数据 → 字段 → 分析"这条用户真正关心的因果链画出来。</div>
+  </div>
+
+  <h3>1.2 P0 · 必送（不送 = Langfuse 核心功能失效）</h3>
+  <div class="table-scroll">
+    <table class="wide">
+      <thead><tr><th>数据</th><th>写在哪个字段</th><th>不送的后果</th><th>怎么一眼验证送到了</th></tr></thead>
+      <tbody>
+        <tr><td><span class="tag t-p0">P0</span> 观测类型</td><td><code>langfuse.observation.type</code>（10 个合法值）</td><td>LLM 调用退化成普通 span，成本 / token / messages 全部失效</td><td>Trace 详情里节点图标与类型标签是 generation</td></tr>
+        <tr><td><span class="tag t-p0">P0</span> 起止时间</td><td>span 的 start / end（两个都要）</td><td>缺失被补成零时长，延迟分析全废</td><td>瀑布图各节点有非零耗时</td></tr>
+        <tr><td><span class="tag t-p0">P0</span> 稳定的 name</td><td>span name（低基数、不含 ID / 模型名）</td><td>无法分组、筛选、定位评估器目标</td><td>同名步骤能聚成一组</td></tr>
+        <tr><td><span class="tag t-p0">P0</span> 模型名</td><td><code>…model.name</code> / <code>gen_ai.request.model</code></td><td>成本恒为 0（价目表靠模型名匹配）</td><td>Dashboard 里 cost 不为 0</td></tr>
+        <tr><td><span class="tag t-p0">P0</span> token 用量</td><td><code>…usage_details</code> / <code>gen_ai.usage.*</code></td><td>token 与成本看板为空</td><td>generation 详情显示 input/output token</td></tr>
+        <tr><td><span class="tag t-p0">P0</span> 根观测 input / output</td><td>根 observation 的 <code>input</code> / <code>output</code></td><td>trace 列表一片空白，评估器与实验没有可读对象</td><td>Traces 列表能看到请求与最终答复</td></tr>
+        <tr><td><span class="tag t-p0">P0</span> 状态与错误信息</td><td><code>level</code> + <code>statusMessage</code></td><td>失败被当成功，错误率统计失真</td><td>失败节点标红且带原因</td></tr>
+        <tr><td><span class="tag t-p0">P0</span> environment</td><td><code>langfuse.environment</code></td><td>测试数据污染生产看板与评估</td><td>UI 能按 prod / staging 切换</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>1.3 P1 / P2 / 不要送（分级决策，压缩为一张表）</h3>
+  <div class="table-scroll">
+    <table class="wide">
+      <thead><tr><th>级别</th><th>数据</th><th>字段</th><th>换来什么 / 为什么这样定级</th></tr></thead>
+      <tbody>
+        <tr><td><span class="tag t-p1">P1</span></td><td>用户 ID（脱敏）、会话 ID</td><td><code>langfuse.user.id</code> / <code>langfuse.session.id</code></td><td>Users 视图、会话回放、谁最烧钱、单用户行为复盘</td></tr>
+        <tr><td><span class="tag t-p1">P1</span></td><td>每个 generation 的 input / output（含 thinking、tool_calls）</td><td>role-labeled messages</td><td>看清每步决策；session 视图靠它串联；解释"为什么调了这个工具"</td></tr>
+        <tr><td><span class="tag t-p1">P1</span></td><td>工具入参与结果</td><td>tool 的 input / output + call id</td><td>工具选择是否正确、参数是否越权、结果是否被正确消费</td></tr>
+        <tr><td><span class="tag t-p1">P1</span></td><td>prompt 名 + 版本</td><td><code>…prompt.name</code> / <code>.version</code></td><td>按 prompt 版本对比 token / 成本 / 分数</td></tr>
+        <tr><td><span class="tag t-p1">P1</span></td><td>业务维度（租户 / 业务线 / 功能 / case）</td><td><code>langfuse.trace.metadata.*</code></td><td>按维度切分成本与质量，是 Dashboard 分组的前提</td></tr>
+        <tr><td><span class="tag t-p1">P1</span></td><td>应用版本 / release</td><td><code>langfuse.release</code> / <code>langfuse.version</code></td><td>发布后指标突变归因</td></tr>
+        <tr><td><span class="tag t-p1">P1</span></td><td>首 token 时间、检索上下文、护栏判定</td><td><code>…completion_start_time</code>；retriever / guardrail 的 metadata</td><td>TTFT；回答差是检索没召回还是模型没用好；拦截率与误拦率</td></tr>
+        <tr><td><span class="tag t-p2">P2</span></td><td>模型参数、显式成本、原始大对象、评估上下文、多模态附件、tags</td><td><code>…model.parameters</code> / <code>…cost_details</code> / metadata / tags</td><td>按需：复现、自定义价格协议、judge 变量、少量独立标签</td></tr>
+        <tr><td><span class="tag t-no">不送</span></td><td>密钥 / 密码、身份证明文、手机号、银行卡、未脱敏用户原文、完整表结构</td><td>—</td><td>合规红线；默认关闭内容采集，开启需脱敏 + 审批</td></tr>
+        <tr><td><span class="tag t-no">不送</span></td><td>HTTP / DB / 框架内部噪音 span；名字里带 ID 或模型名；证据包正文、DOM、截图、原始日志</td><td>只留 <code>metadata.evidence_id</code> 引用</td><td>污染 trace 树、撑爆 ClickHouse / S3、带出敏感数据；官方建议按 instrumentation scope 过滤</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>1.4 metadata / tags / score 三选一决策</h3>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>你要表达的</th><th>用哪个</th><th>理由</th></tr></thead>
+      <tbody>
+        <tr><td>命名维度：workflow、tenant_id、case_id、实验变体、channel</td><td><b>metadata</b> <code>langfuse.trace.metadata.&lt;key&gt;</code></td><td>一级键可筛选、可聚合、可建看板；基数可以高</td></tr>
+        <tr><td>少量、事先已知、互相独立的标签（如 <code>prod</code>、<code>chat</code>）</td><td><b>tags</b> <code>langfuse.trace.tags</code></td><td>string[]，在摄取时确定；<b>不适合事后产生的结果</b></td></tr>
+        <tr><td>事后判定的结果：judge 打分、人工标注、是否改写、是否通过</td><td><b>score</b>（Scores SDK / API）</td><td>可数值 / 布尔 / 分类，挂在 trace 或 observation 上；<b>不是 OTLP span</b></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="warn"><b>最常见的选错：</b>把"用户是否改写了答复"这类<b>事后</b>信号写进 tags。它应该用 score，才能按 session / prompt 版本聚合出"哪类判断经常被人改"——这是最贴近真实质量的信号。</div>
+</section>
+
+<!-- ============ s2 ============ -->
+<section class="card" id="s2">
+  <h2>2 · 三层映射总表（核心）<span class="badge new">v2 新增主表</span></h2>
+  <p>v1 的 4.1 / 4.2 是"<b>OTel 属性 → Langfuse 字段</b>"的协议层映射，回答了"字段叫什么"，但没回答"<b>我代码里的哪个变量该拿出来、从哪取、放到哪个 key</b>"。本章先补这一层，再保留权威映射表。</p>
+
+  <h3>2.1 源数据 → span 属性 → Langfuse 字段 → 分析能力</h3>
+  <div class="table-scroll">
+    <table class="wide">
+      <thead><tr><th>Agent 侧源数据（从哪拿）</th><th>写到的 OTel 属性</th><th>Langfuse 字段</th><th>级别</th><th>支撑的分析</th></tr></thead>
+      <tbody>
+        <tr><td>用户原始请求 <code>user_msg</code> / <code>RunRequest</code>（请求入口）</td><td><code>langfuse.observation.input</code>（<b>根 span</b>）</td><td>根观测 input（trace 列表读它）</td><td><span class="tag t-p0">P0</span></td><td>复现问题、进数据集、评估器输入</td></tr>
+        <tr><td>最终答复 <code>final_answer</code>（run 结束处）</td><td><code>langfuse.observation.output</code>（<b>根 span</b>）</td><td>根观测 output</td><td><span class="tag t-p0">P0</span></td><td>质量评估、实验对比、人工复核</td></tr>
+        <tr><td>每次 LLM 请求的 <code>messages</code>（含 system / 历史 / 检索片段）</td><td><code>langfuse.observation.input</code>（generation）</td><td>generation.input · messages 视图</td><td><span class="tag t-p0">P0</span></td><td>上下文膨胀、每步决策复盘、session 回放</td></tr>
+        <tr><td>LLM 响应 <code>out.message</code> + <code>tool_calls</code> + thinking</td><td><code>langfuse.observation.output</code>（generation）</td><td>generation.output</td><td><span class="tag t-p1">P1</span></td><td>解释"为什么调这个工具"、发现绕圈</td></tr>
+        <tr><td><code>response.model</code> / 客户端指定的模型常量</td><td><code>langfuse.observation.model.name</code></td><td>model</td><td><span class="tag t-p0">P0</span></td><td>成本计算、按模型分组看板、模型路由决策</td></tr>
+        <tr><td><code>usage.prompt_tokens</code> / <code>completion_tokens</code>（SDK 响应对象）</td><td><code>langfuse.observation.usage_details</code> = <code>{"input":…,"output":…}</code></td><td>usage</td><td><span class="tag t-p0">P0</span></td><td>token 曲线、成本推算、上下文裁剪收益</td></tr>
+        <tr><td>流式首 token 时间戳</td><td><code>langfuse.observation.completion_start_time</code>（ISO 8601）</td><td>completionStartTime</td><td><span class="tag t-p1">P1</span></td><td>TTFT、流式体验度量</td></tr>
+        <tr><td><code>temperature</code> / <code>max_tokens</code> 等调用参数</td><td><code>langfuse.observation.model.parameters</code>（JSON 字符串）</td><td>modelParameters</td><td><span class="tag t-p2">P2</span></td><td>复现当时配置</td></tr>
+        <tr><td>Prompt 管理里的名称与版本</td><td><code>…prompt.name</code> / <code>…prompt.version</code>（integer）</td><td>prompt 关联</td><td><span class="tag t-p1">P1</span></td><td>按 prompt 版本对比效果、有依据地上线</td></tr>
+        <tr><td>工具调用 <code>call.arguments</code> / <code>run_tool()</code> 返回值</td><td>tool 的 <code>input</code> / <code>output</code></td><td>observation.input / output</td><td><span class="tag t-p1">P1</span></td><td>工具选择、参数越权、结果是否被消费</td></tr>
+        <tr><td>调用 id / 是否可逆 / 金额 / 审批结果</td><td><code>langfuse.observation.metadata.*</code></td><td>metadata 一级键</td><td><span class="tag t-p1">P1</span></td><td>不可逆动作审计、HITL 触发率</td></tr>
+        <tr><td>检索 query 与命中片段、index / top_k / hit_count</td><td>retriever 的 input / output + <code>…metadata.*</code></td><td>observation 字段</td><td><span class="tag t-p1">P1</span></td><td>回答差是召回问题还是生成问题</td></tr>
+        <tr><td>护栏判定 <code>verdict.outcome</code> / <code>rail</code> / <code>mode</code></td><td>guardrail 的 <code>…metadata.*</code> + <code>level</code></td><td>metadata / level</td><td><span class="tag t-p1">P1</span></td><td>拦截率、误拦率、log 与 enforce 差异</td></tr>
+        <tr><td>异常对象 / 错误码 / 失败原因</td><td><code>…level</code>=ERROR + <code>…status_message</code></td><td>level / statusMessage</td><td><span class="tag t-p0">P0</span></td><td>错误率、失败归因、告警</td></tr>
+        <tr><td>会话 / 轮次 id（<code>session_id</code> / <code>loop_run_id</code>）</td><td><code>langfuse.session.id</code></td><td>sessionId</td><td><span class="tag t-p1">P1</span></td><td>Sessions 回放、多轮任务成功率</td></tr>
+        <tr><td>脱敏用户标识 <code>user_hash</code></td><td><code>langfuse.user.id</code></td><td>userId</td><td><span class="tag t-p1">P1</span></td><td>Users 视图、差异化配额</td></tr>
+        <tr><td>租户 / 业务线 / case / channel / 审批单号</td><td><code>langfuse.trace.metadata.&lt;key&gt;</code></td><td>metadata.&lt;key&gt;</td><td><span class="tag t-p1">P1</span></td><td>按维度切分成本与质量（可筛选的前提）</td></tr>
+        <tr><td>部署环境 / 应用版本 / prompt 版本</td><td><code>langfuse.environment</code> / <code>langfuse.release</code> / <code>langfuse.version</code></td><td>environment / release / version</td><td><span class="tag t-p0">P0</span></td><td>环境隔离、发布归因</td></tr>
+        <tr><td>业务结果：<code>verdict.passed</code>、人工改写、满意度</td><td><b>Scores SDK / API</b>（<code>score_current_trace</code> / <code>create_score</code>）</td><td>score</td><td><span class="tag t-p1">P1</span></td><td>误修率、质量趋势；<b>不要用 span 属性或 tags 送</b></td></tr>
+        <tr><td>DOM 正文 / 截图 / 原始日志 / 证据包</td><td><b>不送</b>，只送 <code>langfuse.trace.metadata.evidence_id</code></td><td>metadata.evidence_id（引用）</td><td><span class="tag t-no">—</span></td><td>与不可变证据包交叉定位，避免撑爆存储与合规风险</td></tr>
+        <tr><td>trace 名称、少量独立标签</td><td><code>langfuse.trace.name</code> / <code>langfuse.trace.tags</code></td><td>trace.name / tags</td><td><span class="tag t-p2">P2</span></td><td>看板主维度、粗粒度分类</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="note"><b>怎么用这张表：</b>左列是你代码里已经存在的变量（不需要新建数据源），第二列是唯一需要你写的 key，右两列说明"这个 key 换来了什么"。<b>埋点设计 = 逐行决定哪些左列要送</b>，而不是去翻 SDK 文档猜属性名。</div>
+
+  <h3>2.2 属性落点三通道（为什么裸 key 筛不到）</h3>
+  <div class="fig">
+    <div class="fig-scroll">
+      <svg viewBox="0 0 1160 420" role="img" aria-label="属性映射三通道">
+        <defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#4a3fa8"/></marker></defs>
+        <text x="24" y="28" class="svg-b" fill="#33445c">你在 span 上写的 key，决定它落在 Langfuse 的哪里</text>
+        <rect x="24" y="46" width="360" height="80" rx="12" fill="#f1eefc" stroke="#b8aeea"/>
+        <text x="44" y="72" class="svg-b" fill="#3b2f8f">通道 1 · langfuse.* 显式前缀</text>
+        <text x="44" y="94" class="svg-m">langfuse.observation.type / .input / .model.name</text>
+        <text x="44" y="112" class="svg-m">langfuse.trace.metadata.tenant_id / langfuse.user.id</text>
+        <rect x="700" y="46" width="436" height="80" rx="12" fill="#e7f5ef" stroke="#8fd0b8"/>
+        <text x="720" y="72" class="svg-b" fill="#0d7a5f">一等字段 + metadata 一级键</text>
+        <text x="720" y="94" class="svg-t">type / input / model / usage / cost …</text>
+        <text x="720" y="114" class="svg-t">metadata.tenant_id ← 可筛选、可聚合、可建看板</text>
+        <path d="M384 86 H694" fill="none" stroke="#4a3fa8" stroke-width="2" marker-end="url(#ar3)"/>
+        <text x="440" y="78" class="svg-s">优先级最高，永远覆盖其它约定</text>
+        <rect x="24" y="146" width="360" height="94" rx="12" fill="#eaf0fa" stroke="#a9c0e4"/>
+        <text x="44" y="172" class="svg-b" fill="#1f3a6e">通道 2 · 生态方言（自动埋点产生）</text>
+        <text x="44" y="194" class="svg-m">gen_ai.* （OTel GenAI）</text>
+        <text x="44" y="212" class="svg-m">llm.* / input.value （OpenInference）</text>
+        <text x="44" y="230" class="svg-m">ai.* （Vercel）· mlflow.span* （MLflow）</text>
+        <rect x="700" y="146" width="436" height="94" rx="12" fill="#e7f5ef" stroke="#8fd0b8"/>
+        <text x="720" y="172" class="svg-b" fill="#0d7a5f">按优先级链映射到一等字段</text>
+        <text x="720" y="194" class="svg-t">input / output / model / modelParameters</text>
+        <text x="720" y="214" class="svg-t">usage / cost</text>
+        <text x="720" y="232" class="svg-s">同一字段有多个来源时，按官方优先级取第一个</text>
+        <path d="M384 193 H694" fill="none" stroke="#4a3fa8" stroke-width="2" marker-end="url(#ar3)"/>
+        <rect x="24" y="260" width="360" height="66" rx="12" fill="#fff4e0" stroke="#f0c27a"/>
+        <text x="44" y="286" class="svg-b" fill="#8a4a08">通道 3 · 其它任意属性</text>
+        <text x="44" y="308" class="svg-m">http.method / db.statement / 自定义裸 key</text>
+        <rect x="700" y="260" width="436" height="66" rx="12" fill="#fdf3f2" stroke="#f0b4ae"/>
+        <text x="720" y="286" class="svg-b" fill="#b3261e">metadata.attributes.* （兜底，不可筛选）</text>
+        <text x="720" y="308" class="svg-t">能看，但不能过滤、不能聚合、不能建看板</text>
+        <path d="M384 293 H694" fill="none" stroke="#b45309" stroke-width="2" marker-end="url(#ar3)"/>
+        <rect x="24" y="346" width="360" height="56" rx="12" fill="#f4f7fb" stroke="#c9d3e0"/>
+        <text x="44" y="372" class="svg-b" fill="#33445c">Resource 属性</text>
+        <text x="44" y="392" class="svg-m">service.name / service.version / host.*</text>
+        <rect x="700" y="346" width="436" height="56" rx="12" fill="#f4f7fb" stroke="#c9d3e0"/>
+        <text x="720" y="372" class="svg-t">metadata.resourceAttributes.*</text>
+        <text x="720" y="392" class="svg-s">同样不可直接筛选</text>
+        <path d="M384 374 H694" fill="none" stroke="#6b7a90" stroke-width="2" marker-end="url(#ar3)"/>
+      </svg>
+    </div>
+    <div class="figcap">图 3 · 三条映射通道。想让一个业务维度可筛选，必须走通道 1 的 <code>langfuse.trace.metadata.*</code> 或 <code>langfuse.observation.metadata.*</code> 前缀。</div>
+  </div>
+
+  <h3>2.3 Trace 级权威映射表（整条链路的共享上下文）</h3>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>Langfuse 字段</th><th>Agent 侧要写的 OTel 属性（按优先级）</th><th>类型</th><th>作用</th></tr></thead>
+      <tbody>
+        <tr><td><code>name</code></td><td><code>langfuse.trace.name</code>；否则取根 span 名</td><td>string</td><td>链路名称，看板与筛选的主维度</td></tr>
+        <tr><td><code>userId</code></td><td><code>langfuse.user.id</code> → <code>user.id</code></td><td>string</td><td>按用户看成本、质量、使用模式</td></tr>
+        <tr><td><code>sessionId</code></td><td><code>langfuse.session.id</code> → <code>session.id</code> → <code>gen_ai.conversation.id</code></td><td>string</td><td>多轮会话回放；<b>官方明确"先列出的优先"</b></td></tr>
+        <tr><td><code>tags</code></td><td><code>langfuse.trace.tags</code></td><td>string[]</td><td>少量独立标签；摄取时确定，不适合事后结果</td></tr>
+        <tr><td><code>metadata</code></td><td><code>langfuse.trace.metadata.&lt;key&gt;</code>；另可由根 span 的 observation metadata 推导</td><td>string</td><td>业务维度，落在一级键、<b>可筛选</b></td></tr>
+        <tr><td><code>release</code></td><td><code>langfuse.release</code></td><td>string</td><td>应用发布版本</td></tr>
+        <tr><td><code>version</code></td><td>根 span 上映射到 version 的属性（<code>langfuse.version</code>）</td><td>string</td><td>逻辑 / prompt 版本，用于对比</td></tr>
+        <tr><td><code>environment</code></td><td>根 span 上映射到 environment 的属性：<code>langfuse.environment</code> → <code>deployment.environment</code> → <code>deployment.environment.name</code></td><td>string</td><td>隔离 prod / staging / dev，避免测试污染看板</td></tr>
+        <tr><td><code>public</code></td><td><code>langfuse.trace.public</code></td><td>boolean</td><td>是否可公开分享链接</td></tr>
+        <tr><td><code>input</code> / <code>output</code></td><td><span class="tag t-no">v4 已弃用</span> 改用<b>根 observation</b> 的 input / output</td><td>JSON</td><td>trace 列表与实验对比读的是根观测</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="note"><b>v2 口径精修：</b>官方 trace 级表中，<code>version</code> / <code>environment</code> 标注为"由根 span 的属性映射而来"，而 observation 级才直接列 <code>langfuse.version</code> / <code>langfuse.environment</code>。这不改变写法（仍写这两个 key），但解释了<b>为什么必须传播到每个 span 才能让 observation 级筛选生效</b>。</div>
+
+  <h3>2.4 Observation 级权威映射表（单个步骤）</h3>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>Langfuse 字段</th><th>Agent 侧属性（优先级从高到低）</th><th>适用类型</th><th>不写会怎样</th></tr></thead>
+      <tbody>
+        <tr><td><code>type</code></td><td><code>langfuse.observation.type</code>（10 种取值）；未设则按其它约定 → 模型属性 → 兜底 <code>span</code> 推断</td><td>全部</td><td>LLM 调用被当成普通 span，成本与 messages 视图丢失</td></tr>
+        <tr><td><code>input</code></td><td><code>langfuse.observation.input</code> → <code>gen_ai.input.messages</code> → <code>gen_ai.prompt(.*)</code> → <code>llm.input_messages.*</code> / <code>input.value</code> → <code>ai.prompt.messages</code> / <code>ai.prompt</code> → <code>mlflow.spanInputs</code> → <code>gen_ai.tool.call.arguments</code></td><td>全部</td><td>无法判断"为什么答错"，评估器没有输入可读</td></tr>
+        <tr><td><code>output</code></td><td><code>langfuse.observation.output</code> → <code>gen_ai.output.messages</code> → <code>gen_ai.completion(.*)</code> → <code>llm.output_messages.*</code> / <code>output.value</code> → <code>ai.response.text</code> / <code>ai.result.text</code> → <code>mlflow.spanOutputs</code> → <code>gen_ai.tool.call.result</code></td><td>全部</td><td>同上；数据集实验无法对比</td></tr>
+        <tr><td><code>model</code></td><td><code>langfuse.observation.model.name</code> → <code>gen_ai.request.model</code> → <code>gen_ai.response.model</code> → <code>llm.model_name</code> → <code>model</code></td><td>generation</td><td><b>成本算不出来</b>（靠模型名匹配价目表）</td></tr>
+        <tr><td><code>modelParameters</code></td><td><code>langfuse.observation.model.parameters</code>（JSON 字符串）→ <code>gen_ai.request.*</code> → <code>llm.invocation_parameters.*</code></td><td>generation</td><td>无法复现"当时用的什么温度"</td></tr>
+        <tr><td><code>usage</code></td><td><code>langfuse.observation.usage_details</code>（JSON 字符串）→ <code>gen_ai.usage.*</code> → <code>llm.token_count.*</code></td><td>generation</td><td>token 看板为空，成本无法推算</td></tr>
+        <tr><td><code>cost</code></td><td><code>langfuse.observation.cost_details</code>（JSON 字符串）→ <code>gen_ai.usage.cost</code>（记为 total）</td><td>generation</td><td>可选；不写则由模型名 + usage 推算</td></tr>
+        <tr><td><code>level</code></td><td><code>langfuse.observation.level</code>（DEBUG / DEFAULT / WARNING / ERROR）；否则由 <code>span.status.code</code> 推断</td><td>全部</td><td>错误不会高亮，错误率统计不准</td></tr>
+        <tr><td><code>statusMessage</code></td><td><code>langfuse.observation.status_message</code> → <code>span.status.message</code></td><td>全部</td><td>只知道失败，不知道为什么失败</td></tr>
+        <tr><td><code>metadata</code></td><td><code>langfuse.observation.metadata.&lt;key&gt;</code></td><td>全部</td><td>业务上下文丢失或掉进不可筛的兜底对象</td></tr>
+        <tr><td><code>prompt</code></td><td><code>langfuse.observation.prompt.name</code> / <code>langfuse.prompt.name</code>；版本 <code>.version</code>（integer）</td><td>generation</td><td>无法按 prompt 版本对比效果</td></tr>
+        <tr><td><code>completionStartTime</code></td><td><code>langfuse.observation.completion_start_time</code>（ISO 8601）</td><td>generation</td><td>算不出首 token 延迟（TTFT）</td></tr>
+        <tr><td><code>version</code> / <code>environment</code></td><td><code>langfuse.version</code> / <code>langfuse.environment</code> → <code>deployment.environment(.name)</code></td><td>全部</td><td>观测级无法按版本、环境切分</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="warn"><b>v2 口径精修：</b>官方映射表对 <code>model</code> / <code>modelParameters</code> / <code>usage</code> / <code>cost</code> / <code>prompt</code> / <code>completionStartTime</code> 一律标注 <i>Generation only.</i>。v1 写的是 "generation / embedding"，容易让人以为 embedding 观测也会走这条成本/用量映射链。稳妥做法：<b>需要度量 token/成本时显式用 generation 类型</b>，embedding 的用量不要依赖该映射。</div>
+
+  <h3>2.5 各方言对照（自动埋点产出什么，你就不用重复写）</h3>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>语义</th><th>OTel GenAI</th><th>OpenInference / OpenLLMetry</th><th>Vercel AI SDK</th><th>MLflow</th></tr></thead>
+      <tbody>
+        <tr><td>输入</td><td><code>gen_ai.input.messages</code> / <code>gen_ai.prompt</code></td><td><code>input.value</code> / <code>llm.input_messages.*</code></td><td><code>ai.prompt.messages</code></td><td><code>mlflow.spanInputs</code></td></tr>
+        <tr><td>输出</td><td><code>gen_ai.output.messages</code> / <code>gen_ai.completion</code></td><td><code>output.value</code> / <code>llm.output_messages.*</code></td><td><code>ai.response.text</code></td><td><code>mlflow.spanOutputs</code></td></tr>
+        <tr><td>模型</td><td><code>gen_ai.request.model</code></td><td><code>llm.model_name</code></td><td>—</td><td>—</td></tr>
+        <tr><td>用量</td><td><code>gen_ai.usage.*</code></td><td><code>llm.token_count.*</code></td><td>—</td><td>—</td></tr>
+        <tr><td>工具入参 / 结果</td><td><code>gen_ai.tool.call.arguments</code> / <code>.result</code></td><td>—</td><td>—</td><td>—</td></tr>
+        <tr><td>会话</td><td><code>gen_ai.conversation.id</code></td><td>—</td><td>—</td><td>—</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="note"><b>实操建议：</b>自动埋点已经产出的字段不要重复手写，容易冲突；你只补两类——① 业务维度（<code>langfuse.trace.metadata.*</code>、user / session / tags / version）；② 自动埋点覆盖不到的自研步骤（护栏、内部规则、审批）。<b>需要精确控制时，用 <code>langfuse.*</code> 显式属性，它永远优先。</b></div>
+</section>
+
+<!-- ============ s3 ============ -->
+<section class="card" id="s3">
+  <h2>3 · 最小可运行实现 <span class="badge new">v2 新增</span></h2>
+  <p>v1 有五段分散的示例代码，但每段只演示一种方式，且第 7 章示例依赖未定义的函数，无法直接跑。这里给一份<b>覆盖全部 P0、包含传播与 flush</b> 的完整起步代码，复制到项目里改掉业务函数即可。</p>
+
+  <h3>3.1 Python SDK 版（推荐，含 P0 全集）</h3>
+<pre><code># pip install "langfuse&gt;=5,&lt;6" openai
+# 环境变量：LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY / LANGFUSE_BASE_URL
+from langfuse import get_client, observe, propagate_attributes
+from opentelemetry import trace as otel_trace
+from opentelemetry.trace import Status, StatusCode
+
+lf = get_client()
+assert lf.auth_check(), "凭据或 BASE_URL 不正确"
+
+@observe(as_type="tool", name="lookup-order")          # 自研工具：自动捕获入参/返回
+def lookup_order(order_id: str):
+    return order_api.get(order_id)
+
+@observe(as_type="guardrail", name="check-input")
+def check_input(text: str):
+    v = guard.check(text)
+    lf.update_current_span(metadata={"rail": "input", "verdict": v.outcome,
+                                     "mode": v.mode})     # → observation.metadata.*
+    return v
+
+def handle_request(user_msg: str, ctx):
+    messages = [{"role": "user", "content": user_msg}]   # 源数据：模型实际看到的上下文
+    final_answer = None
+    try:
+        # ① 传播：作用域内所有 span 自动带 trace 级属性（v4 聚合的前提）
+        with propagate_attributes(
+            user_id=ctx.user_hash, session_id=ctx.session_id,
+            tags=["prod", "refund"], version=PROMPT_VERSION,
+            metadata={"tenant_id": ctx.tenant_hash, "channel": ctx.channel},
+            trace_name="handle-refund-request", environment="production",
+        ):
+            # ② 根观测：整体 input/output 必须放根上（v4 无 trace.input/output）
+            with lf.start_as_current_observation(as_type="agent",
+                                                 name="handle-refund-request") as root:
+                root.update(input={"query": user_msg})
+                try:
+                    check_input(user_msg)
+                    for step in range(MAX_STEPS):
+                        # ③ 每次模型调用一个独立 generation
+                        with lf.start_as_current_observation(
+                                as_type="generation", name="plan-next-step") as gen:
+                            gen.update(input=messages, model=MODEL)
+                            out = llm.chat(messages)
+                            gen.update(
+                                output=out.message,
+                                usage_details={"input": out.usage.prompt_tokens,
+                                               "output": out.usage.completion_tokens},
+                                model_parameters={"temperature": 0.2},
+                            )
+                        if not out.tool_calls:
+                            final_answer = out.message
+                            break
+                        for call in out.tool_calls:
+                            with lf.start_as_current_observation(
+                                    as_type="tool", name=call.name) as tool:
+                                tool.update(input=call.arguments,
+                                            metadata={"call_id": call.id})
+                                result = run_tool(call)
+                                tool.update(output=result)
+                            messages.append({"role": "tool", "content": result,
+                                             "tool_call_id": call.id})
+                    root.update(output={"answer": final_answer})
+                except Exception as e:
+                    # ④ P0 错误状态：OTel 标准状态 + Langfuse 显式属性
+                    s = otel_trace.get_current_span()
+                    s.set_status(Status(StatusCode.ERROR, str(e)[:500]))
+                    s.set_attribute("langfuse.observation.level", "ERROR")
+                    s.set_attribute("langfuse.observation.status_message", str(e)[:500])
+                    raise
+                # ⑤ 事后结果走 score，不是 tags、也不是 span 属性
+                lf.score_current_trace(name="human_modified", value=0,
+                                       data_type="BOOLEAN")
+        return final_answer
+    finally:
+        lf.flush()      # ⑥ 短命进程必须；常驻服务放优雅停机钩子</code></pre>
+  <div class="warn"><b>注意 <code>update(metadata={...})</code> 与 <code>set_attribute("tenant_id", ...)</code> 的区别：</b>Langfuse SDK 会自动加上 <code>langfuse.*.metadata.*</code> 前缀，metadata 落在<b>一级键、可筛选</b>；原生 OTel 直接写裸 key 会掉进 <code>metadata.attributes</code> 兜底对象，<b>不可筛选</b>。这是最常见的"我明明传了为什么筛不到"。</div>
+  <p class="svg-s"><code>MODEL</code> / <code>MAX_STEPS</code> / <code>PROMPT_VERSION</code> 与 <code>llm.chat</code> / <code>run_tool</code> / <code>guard</code> / <code>order_api</code> 是占位符，替换成项目实现即可；<b>起止时间由 SDK 自动生成</b>，无需手写。第 1.2 节八个 P0 项已在 ①–⑥ 中全部覆盖。</p>
+
+  <h3>3.2 纯 OTel SDK 版（跨语言 / 已有 OTel 体系）</h3>
+<pre><code>from opentelemetry import trace
+import json
+tracer = trace.get_tracer("agent")
+
+with tracer.start_as_current_span("plan-next-step") as span:
+    span.set_attribute("langfuse.observation.type", "generation")
+    span.set_attribute("langfuse.observation.model.name", "gpt-4o-2024-08-06")
+    # 属性只支持标量或标量数组：结构化值必须序列化成 JSON 字符串
+    span.set_attribute("langfuse.observation.input", json.dumps(messages))
+    span.set_attribute("langfuse.observation.output", json.dumps(out.message))
+    span.set_attribute("langfuse.observation.usage_details",
+                       json.dumps({"input": 1200, "output": 180}))
+    # 业务维度：必须用 langfuse.* 前缀才可筛选
+    span.set_attribute("langfuse.trace.metadata.tenant_id", tenant_hash)
+    span.set_attribute("langfuse.session.id", session_id)
+    span.set_attribute("langfuse.user.id", user_hash)
+    span.set_attribute("langfuse.environment", "production")</code></pre>
+  <p>Collector exporter 配置见<a href="#a4">附录 D</a>；TS 侧用 <code>@langfuse/otel</code> 的 <code>LangfuseSpanProcessor</code> + W3C <code>traceparent</code> 传播，见 <code>langfuse/instrumentation.ts</code>。</p>
+</section>
+
+<!-- ============ s4 ============ -->
+<section class="card" id="s4">
+  <h2>4 · 分析菜谱：字段 → 视图 → 结论 → 动作</h2>
+  <p>这一章回答"我能在 Langfuse 基于这些数据怎么分析"。每行都是一条<b>可验证的因果链</b>：左列是业务问题，中间是必须先送的字段，右列是能落地的动作。</p>
+  <div class="table-scroll">
+    <table class="wide">
+      <thead><tr><th>你想回答的问题</th><th>必须先送的字段</th><th>级别</th><th>在 Langfuse 怎么看</th><th>能得出的动作</th></tr></thead>
+      <tbody>
+        <tr><td>这次投诉到底哪一步错了？</td><td>完整 span 树 + 每步 input/output + level</td><td><span class="tag t-p0">P0</span></td><td>Trace 详情树 / Agent Graph</td><td>定位到具体节点，进数据集</td></tr>
+        <tr><td>钱花在哪个模型 / 哪个租户？</td><td>model + usage_details + metadata.tenant_id</td><td><span class="tag t-p0">P0</span>+<span class="tag t-p1">P1</span></td><td>Dashboard 按 model / metadata 分组看 cost</td><td>换模型、压缩上下文、限额</td></tr>
+        <tr><td>成本突然涨了，是谁干的？</td><td>release / version + prompt.version + usage</td><td><span class="tag t-p1">P1</span></td><td>按版本切分 token 曲线</td><td>回滚某版 prompt 或裁剪历史</td></tr>
+        <tr><td>慢在模型还是工具？</td><td>各 span 起止时间 + TTFT</td><td><span class="tag t-p0">P0</span></td><td>trace 瀑布图逐段看耗时</td><td>并行化、缓存、换更快的模型</td></tr>
+        <tr><td>整段对话体验如何？</td><td>session.id + role-labeled messages + tool call id</td><td><span class="tag t-p1">P1</span></td><td>Sessions 会话回放</td><td>发现绕圈、重复澄清</td></tr>
+        <tr><td>哪个用户最烧钱 / 质量最差？</td><td>user.id + cost + score</td><td><span class="tag t-p1">P1</span></td><td>Users 视图</td><td>差异化配额与模型路由</td></tr>
+        <tr><td>新 prompt 更好吗？</td><td>prompt.name + version + score</td><td><span class="tag t-p1">P1</span></td><td>Prompt 版本对比 / Dataset Experiments</td><td>有数据支撑地上线新版本</td></tr>
+        <tr><td>回答差是检索还是生成的锅？</td><td>retriever 的 output + metadata.hit_count</td><td><span class="tag t-p1">P1</span></td><td>过滤 retriever 观测，对照 generation</td><td>改召回策略 vs 改 prompt</td></tr>
+        <tr><td>工具选对了吗、参数越权没？</td><td>tool 的 input/output + call_id + metadata</td><td><span class="tag t-p1">P1</span></td><td>Tracing 侧栏 Type = TOOL 一键过滤</td><td>收紧 schema 与权限白名单</td></tr>
+        <tr><td>护栏误拦了多少正常请求？</td><td>guardrail metadata: verdict / mode / rule</td><td><span class="tag t-p1">P1</span></td><td>按 metadata 过滤 + 人工抽样复核</td><td>调阈值，从 log 切 enforce</td></tr>
+        <tr><td>哪类判断经常被人改？</td><td>score（human_modified）+ session</td><td><span class="tag t-p1">P1</span></td><td>按 score 聚合</td><td>迭代规则，这是最真的质量信号</td></tr>
+        <tr><td>输出被截断了吗？</td><td><code>gen_ai.response.finish_reasons</code></td><td><span class="tag t-p2">P2</span></td><td>过滤含 length 的 generation</td><td>加大 max_tokens 或简化 schema</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="note"><b>因果链：</b>字段决定视图，视图决定结论，结论决定动作。<b>没送的字段，对应的分析永远做不了</b>——这就是为什么 P0/P1 要在埋点阶段一次定好，而不是等出问题再补。反过来说，如果某个分析你永远不会做，对应的 P2 字段就别送，减少存储与合规面。</div>
+</section>
+
+<!-- ============ s5 ============ -->
+<section class="card" id="s5">
+  <h2>5 · 落地到本项目：Easy Test Agent 字段清单 <span class="badge new">v2 新增</span></h2>
+  <p>v1 用"退款 Agent"做示例，与配套方案（<code>langfuse-observability-design.md</code>）和 <code>tracing.py</code> 里的真实项目（Python FastAPI + LangGraph、TS agent-runner、Case Loop / Reflection、证据包）脱节。这里把第 2 章的映射直接落到本项目已有的 ID 与变量上。</p>
+  <div class="table-scroll">
+    <table class="wide">
+      <thead><tr><th>项目里已有的 ID / 变量</th><th>本指南落点</th><th>要写的属性 key</th><th>换来什么</th></tr></thead>
+      <tbody>
+        <tr><td><code>trace_id</code> / <code>loop_run_id</code></td><td>sessionId（整轮循环一个 session）</td><td><code>langfuse.session.id</code></td><td>UI 里按 session 看整轮全部 case</td></tr>
+        <tr><td><code>case_id</code></td><td>trace / observation metadata</td><td><code>langfuse.trace.metadata.case_id</code></td><td>单 case 过滤与交叉定位</td></tr>
+        <tr><td><code>thread_id</code>（Checkpointer）</td><td>metadata</td><td><code>langfuse.trace.metadata.thread_id</code></td><td>与断点恢复对照</td></tr>
+        <tr><td><code>run_id</code>（agent-runner Job）</td><td>metadata / span output</td><td><code>langfuse.trace.metadata.runner_run_id</code></td><td>与 TS 侧 Job 状态机对照</td></tr>
+        <tr><td><code>evidence_id</code>（内容 hash）</td><td>metadata <b>引用</b></td><td><code>langfuse.trace.metadata.evidence_id</code></td><td>与不可变证据包对照；<b>不存正文</b></td></tr>
+        <tr><td><code>created_by</code></td><td>userId</td><td><code>langfuse.user.id</code></td><td>按人看成本与修复质量</td></tr>
+        <tr><td><code>mode</code> / <code>iters</code> / <code>attempts</code></td><td>tags / metadata / score</td><td><code>langfuse.trace.tags</code>、<code>…metadata.*</code></td><td>Reflection 轮次分析</td></tr>
+        <tr><td><code>verdict.passed</code> / <code>is_invalid</code></td><td><b>score</b></td><td><code>score_current_trace</code>（BOOLEAN）</td><td>误修率、无效证据率看板</td></tr>
+        <tr><td>LangGraph 节点 / LLM / tool</td><td>自动 observation</td><td><code>CallbackHandler()</code> 挂到 <code>config.callbacks</code></td><td>拓扑与图一一对应，无需逐节点埋点</td></tr>
+        <tr><td>DOM 正文 / a11y / 截图 / 原始日志</td><td><b>不送</b></td><td>—</td><td>已在 EvidencePackage 里，trace 只留 ID 引用</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h3>5.1 与现有代码的对应关系</h3>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>文件 / 位置</th><th>已经做的事</th><th>对应本指南哪一章</th></tr></thead>
+      <tbody>
+        <tr><td><code>tracing.py: trace_config()</code></td><td>在 LangGraph metadata 里设 <code>langfuse_session_id</code> / <code>langfuse_user_id</code> / <code>langfuse_tags</code>，并挂 handler</td><td>附录 A（框架自动埋点）+ 第 2.3 节（trace 属性）</td></tr>
+        <tr><td><code>tracing.py: propagate_attributes()</code></td><td>设置 trace_name / session_id / user_id / tags，作用域内所有 observation 继承</td><td>第 6.1 节（属性传播）——<b>这是 v4 聚合准确的前提</b></td></tr>
+        <tr><td><code>tracing.py: @observe(name="case-loop")</code></td><td>业务函数入参/出参/耗时/异常自动记录</td><td>附录 A（装饰器）</td></tr>
+        <tr><td><code>tracing.py: score_verdict()</code></td><td><code>score_current_trace</code> + 显式 <code>data_type="BOOLEAN"</code></td><td>第 1.4 / 3.1 节（score 通道）</td></tr>
+        <tr><td><code>tracing.py: trace_headers()</code></td><td><code>inject(headers)</code> 写 W3C <code>traceparent</code>，保留业务 <code>X-Trace-Id</code></td><td>跨语言：Python 与 TS 落在同一条 trace</td></tr>
+        <tr><td><code>instrumentation.ts</code></td><td><code>LangfuseSpanProcessor</code> + <code>W3CTraceContextPropagator</code> + SIGTERM shutdown</td><td>第 6.6 节（导出与 flush）</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="danger"><b>本项目特有的红线：</b>不要把 <code>dom_neighborhood</code> / 截图 / 原始日志塞进 trace。它们已在 <code>EvidencePackage</code> 且 <code>evidence_id</code> 是内容 hash，trace 只留引用，否则 ClickHouse 与 S3 会被大对象撑爆，还会带出敏感数据。</div>
+  <div class="note"><b>不要互相替代：</b>Langfuse 管 LLM 语义层（prompt/response/token/cost/嵌套链），structlog 管应用事件，Prometheus 管指标与告警。共享锚点是 <code>trace_id</code> / <code>loop_run_id</code>：日志里用它捞上下文，Langfuse 里用它做 <code>session_id</code>。</div>
+</section>
+
+<!-- ============ s6 ============ -->
+<section class="card" id="s6">
+  <h2>6 · 机制、自检与常见坑</h2>
+
+  <h3>6.1 属性传播：trace 级属性要复制到每一个 span</h3>
+  <p>Langfuse v4 <b>直接查询 observations</b>（一张表，每行都带 trace 级属性副本），而不是先查 trace 再 join。所以 <code>userId</code>、<code>sessionId</code>、<code>tags</code>、<code>metadata</code>、<code>version</code>、<code>release</code>、<code>trace_name</code> <b>只写在根 span 上是不够的</b>，必须出现在每个需要聚合的 span 上。官方推荐用 OTel Baggage + SpanProcessor 复制选定条目到 span 属性；SDK 用户直接用 <code>propagate_attributes</code>。</p>
+<pre><code>from langfuse import get_client, observe, propagate_attributes
+
+@observe()
+def handle(user_msg):
+    with propagate_attributes(
+        user_id=user_hash, session_id=session_id,
+        tags=["prod", "refund"], version="v1.4.2",
+        metadata={"tenant_id": tenant_hash},
+    ):
+        return run_agent(user_msg)   # 作用域内所有 span 自动带上这些属性</code></pre>
+  <div class="danger"><b>Baggage 的安全边界：</b>baggage 会跨服务边界传播、甚至传给第三方 API。<b>绝不要把密码、密钥、个人数据放进 baggage。</b></div>
+
+  <h3>6.2 摄取期的静默改写（不报错，但结果不对）</h3>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>情况</th><th>Langfuse 的处理</th><th>你要做什么</th></tr></thead>
+      <tbody>
+        <tr><td><code>observation.type</code> 拼错或写成 <code>llm</code></td><td><b>不拒绝</b>，回落到其它约定（如 <code>gen_ai.operation.name</code>）→ 模型属性 → 最终当 <code>span</code></td><td>只用 10 个合法值；上线后抽查类型是否正确</td></tr>
+        <tr><td>缺 start 或 end 时间戳</td><td>用另一端补齐 → <b>零时长</b>；两个都缺则都用摄取时间</td><td>每个 span 都发完整起止时间</td></tr>
+        <tr><td>属性 key 含 <code>__proto__</code> / <code>constructor</code> / <code>prototype</code> 路径段</td><td><b>静默丢弃</b>（防原型污染）</td><td>检查自定义 key 命名</td></tr>
+        <tr><td>显式类型与模型属性同时存在</td><td><b>合法的显式类型永远优先</b></td><td>想用 generation 就显式写，别靠推断</td></tr>
+        <tr><td>trace.input / output 仍按旧写法送</td><td>仅为兼容旧版 trace 级 judge 保留；v4 视图读根观测</td><td>改到根 observation；把 judge 迁到 observation 级</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>6.3 一次性完整 span <span class="badge new">v2 补充</span></h3>
+  <p>v4 摄取路径下，<b>一个操作 = 一条完整的 OTLP span</b>：在本地把属性设全、end 之后再导出。<b>不要用同一个 span ID 再导出一条记录去"更新"已接收的数据</b>——读取侧不做可靠去重，可能产生重复观测，或在 start time 相同时静默保留较早的不完整版本。旧版 "create 再 update" 的事件模型在 OTLP 路径上不成立；<b>score 用专用 Scores SDK/API，不是 span</b>。</p>
+
+  <h3>6.4 属性类型约束 <span class="badge new">v2 补充</span></h3>
+  <p>OTel 属性只支持<b>标量或标量数组</b>。结构化的 input / output / model.parameters / usage / cost / metadata 值，按映射要求<b>序列化成 JSON 字符串</b>（<code>json.dumps</code>）。<code>langfuse.trace.tags</code> 是 <code>string[]</code>，<code>…prompt.version</code> 是 integer，<code>completion_start_time</code> 是 ISO 8601 字符串——类型送错同样不会报错，只会字段为空。</p>
+
+  <h3>6.5 score 是独立通道 <span class="badge new">v2 补充</span></h3>
+  <p>官方 v4 迁移表明确：Score event → <b>dedicated Scores SDK or API, not an OTLP trace span</b>。所以 <code>langfuse.create_score()</code> / <code>score_current_trace()</code> 与 span 属性是两条上报路径；BOOLEAN 分数要显式声明 <code>data_type="BOOLEAN"</code>，否则数值会被推断成 NUMERIC。</p>
+
+  <h3>6.6 导出与 flush</h3>
+  <ul>
+    <li>SDK 后台批量异步上报，不阻塞业务；但<b>短命进程</b>（脚本、Serverless、Notebook）会在发出前退出 → 结束前必须 <code>langfuse.flush()</code>，常驻服务在关闭钩子里 <code>shutdown()</code>。</li>
+    <li>推荐 <code>BatchSpanProcessor</code> 批处理导出（官方口径是"避免同步上报拖慢应用"，不必绝对化为"只用"）。</li>
+    <li>Collector 过滤 span 时<b>必须保留根 span</b>，否则 trace 层级建不起来；按 instrumentation scope 过滤 HTTP / DB 等噪音 span。</li>
+    <li>OTLP 只支持 HTTP（JSON / protobuf），<b>不支持 gRPC</b>；自托管需 Server ≥ v3.22.0。</li>
+  </ul>
+
+  <h3>6.7 上线前自检</h3>
+  <ul>
+    <li>☐ 每次模型调用都是独立 <code>generation</code>，没有把整个循环包成一个</li>
+    <li>☐ tool 挂在 agent/span 下，与 generation 是兄弟，没有悬空在根上</li>
+    <li>☐ 所有 name 动词开头、不含 ID、不含模型名</li>
+    <li>☐ 根观测 input/output 是人类可读的消息，不是函数参数 JSON</li>
+    <li>☐ user / session / tags / metadata / version <b>在每个 span 上都有</b>（用了 propagate）</li>
+    <li>☐ 业务维度用了 <code>langfuse.*.metadata.*</code> 前缀，在 UI 里确实能筛出来</li>
+    <li>☐ generation 上 model 名能与价目表匹配，成本不为 0</li>
+    <li>☐ environment 已设置，测试数据不混进生产</li>
+    <li>☐ HTTP / DB 噪音 span 已过滤，但根 span 保留</li>
+    <li>☐ 结构化值已 <code>json.dumps</code>；没有重复导出同一 span ID</li>
+    <li>☐ 短命进程结束前 flush；常驻服务有关闭钩子</li>
+    <li>☐ 内容字段脱敏；密钥与 PII 不出现在任何属性或 baggage 里</li>
+    <li>☐ 发了 canary trace（根 + 一个 generation + 一个子 span），在 observations 表逐项核对</li>
+  </ul>
+
+  <h3>6.8 常见坑速查</h3>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>现象</th><th>根因</th><th>解法</th></tr></thead>
+      <tbody>
+        <tr><td>成本一直是 0</td><td>模型名被代理改写过，匹配不上价目表；或没送 usage</td><td>在 Settings → Model Definitions 里补自定义模型与单价；补 usage_details</td></tr>
+        <tr><td>trace 的 input/output 为空</td><td>根观测没设 input/output；或根 span 被过滤掉了</td><td>在根观测上显式 update；保留根 span</td></tr>
+        <tr><td>自定义字段筛不到</td><td>用了裸 key，掉进 <code>metadata.attributes</code></td><td>改用 <code>langfuse.trace.metadata.*</code> / <code>langfuse.observation.metadata.*</code></td></tr>
+        <tr><td>按用户/会话聚合结果不全</td><td>属性只写在根 span 上</td><td>用 propagate_attributes 或 BaggageSpanProcessor</td></tr>
+        <tr><td>trace 树劈成两半</td><td>手动建观测时父子上下文没接对</td><td>用 <code>start_as_current_observation</code> 让上下文自动继承</td></tr>
+        <tr><td>脚本跑完 UI 没数据</td><td>异步上报，进程先退出</td><td><code>flush()</code> / <code>shutdown()</code></td></tr>
+        <tr><td>类型显示成 span 而不是 generation</td><td>type 拼错或没设，被静默降级</td><td>显式写 10 个合法值之一</td></tr>
+        <tr><td>延迟全是 0</td><td>缺 start 或 end 时间戳被补齐</td><td>两端时间都发</td></tr>
+        <tr><td>update 了字段但 UI 没变 / 出现重复节点</td><td>重复导出同一 span ID 试图"更新"（v4 不做可靠去重）</td><td>在本地组装完整 span 后一次性导出；score 走专用 API</td></tr>
+        <tr><td>看板/评估器突然失效</td><td>改了 observation name 或换了模型名做名字</td><td>名字当 API，保持稳定</td></tr>
+        <tr><td>session 视图串不起来</td><td>只设了 session_id，但消息不是 role-labeled、没重复历史</td><td>按支持的消息格式记录，并带上 tool call id</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============ 附录 A ============ -->
+<section class="card appendix" id="a1">
+  <h2>附录 A · 五种埋点方式对比 <span class="badge">你已掌握 · 查证用</span></h2>
+  <div class="fig">
+    <div class="fig-scroll">
+      <svg viewBox="0 0 1160 430" role="img" aria-label="五种埋点方式对比">
+        <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#6b7a90"/></marker></defs>
+        <path d="M24 44 H1130" fill="none" stroke="#6b7a90" stroke-width="1.6" marker-end="url(#ar)"/>
+        <text x="24" y="34" class="svg-s">改动量：小 → 大　　控制力：弱 → 强　　语义精度：粗 → 细</text>
+        <rect x="24" y="66" width="210" height="272" rx="14" fill="#e7f5ef" stroke="#8fd0b8"/>
+        <text x="129" y="94" text-anchor="middle" class="svg-b" fill="#0d7a5f">A · Drop-in 包装</text>
+        <text x="129" y="116" text-anchor="middle" class="svg-s">换一行 import</text>
+        <text x="44" y="146" class="svg-s">侵入性</text>
+        <rect x="44" y="152" width="170" height="8" rx="4" fill="#d8e8e0"/><rect x="44" y="152" width="24" height="8" rx="4" fill="#0d7a5f"/>
+        <text x="44" y="182" class="svg-s">控制力</text>
+        <rect x="44" y="188" width="170" height="8" rx="4" fill="#d8e8e0"/><rect x="44" y="188" width="34" height="8" rx="4" fill="#0d7a5f"/>
+        <text x="44" y="222" class="svg-m">from langfuse.openai</text>
+        <text x="44" y="240" class="svg-m">    import openai</text>
+        <text x="44" y="270" class="svg-s">适用：直接用 OpenAI</text>
+        <text x="44" y="288" class="svg-s">SDK、想 5 分钟看到</text>
+        <text x="44" y="306" class="svg-s">第一条 trace</text>
+        <text x="44" y="328" class="svg-s">拿到：模型/token/成本</text>
+        <rect x="249" y="66" width="210" height="272" rx="14" fill="#e7f5ef" stroke="#8fd0b8"/>
+        <text x="354" y="94" text-anchor="middle" class="svg-b" fill="#0d7a5f">B · 框架自动埋点</text>
+        <text x="354" y="116" text-anchor="middle" class="svg-s">callback / instrumentor</text>
+        <text x="269" y="146" class="svg-s">侵入性</text>
+        <rect x="269" y="152" width="170" height="8" rx="4" fill="#d8e8e0"/><rect x="269" y="152" width="48" height="8" rx="4" fill="#0d7a5f"/>
+        <text x="269" y="182" class="svg-s">控制力</text>
+        <rect x="269" y="188" width="170" height="8" rx="4" fill="#d8e8e0"/><rect x="269" y="188" width="60" height="8" rx="4" fill="#0d7a5f"/>
+        <text x="269" y="222" class="svg-m">CallbackHandler()</text>
+        <text x="269" y="240" class="svg-m">OpenLIT / OpenLLMetry</text>
+        <text x="269" y="270" class="svg-s">适用：LangChain /</text>
+        <text x="269" y="288" class="svg-s">LangGraph / LlamaIndex</text>
+        <text x="269" y="306" class="svg-s">等框架，或 Java/Go</text>
+        <text x="269" y="328" class="svg-s">拿到：完整调用树</text>
+        <rect x="474" y="66" width="210" height="272" rx="14" fill="#eaf0fa" stroke="#a9c0e4"/>
+        <text x="579" y="94" text-anchor="middle" class="svg-b" fill="#1f3a6e">C · 装饰器</text>
+        <text x="579" y="116" text-anchor="middle" class="svg-s">@observe(as_type=…)</text>
+        <text x="494" y="146" class="svg-s">侵入性</text>
+        <rect x="494" y="152" width="170" height="8" rx="4" fill="#dde5f2"/><rect x="494" y="152" width="86" height="8" rx="4" fill="#1f3a6e"/>
+        <text x="494" y="182" class="svg-s">控制力</text>
+        <rect x="494" y="188" width="170" height="8" rx="4" fill="#dde5f2"/><rect x="494" y="188" width="110" height="8" rx="4" fill="#1f3a6e"/>
+        <text x="494" y="222" class="svg-m">@observe(as_type="tool")</text>
+        <text x="494" y="240" class="svg-m">def call_api(...)</text>
+        <text x="494" y="270" class="svg-s">适用：自研函数、</text>
+        <text x="494" y="288" class="svg-s">想标业务语义与类型</text>
+        <text x="494" y="306" class="svg-s">入参出参自动捕获</text>
+        <text x="494" y="328" class="svg-s">拿到：命名 + 类型</text>
+        <rect x="699" y="66" width="210" height="272" rx="14" fill="#f1eefc" stroke="#b8aeea"/>
+        <text x="804" y="94" text-anchor="middle" class="svg-b" fill="#3b2f8f">D · 上下文管理器</text>
+        <text x="804" y="116" text-anchor="middle" class="svg-s">start_as_current_…</text>
+        <text x="719" y="146" class="svg-s">侵入性</text>
+        <rect x="719" y="152" width="170" height="8" rx="4" fill="#e2ddf7"/><rect x="719" y="152" width="128" height="8" rx="4" fill="#4a3fa8"/>
+        <text x="719" y="182" class="svg-s">控制力</text>
+        <rect x="719" y="188" width="170" height="8" rx="4" fill="#e2ddf7"/><rect x="719" y="188" width="152" height="8" rx="4" fill="#4a3fa8"/>
+        <text x="719" y="222" class="svg-m">with langfuse.start_</text>
+        <text x="719" y="240" class="svg-m">as_current_observation(</text>
+        <text x="719" y="258" class="svg-m">  as_type="generation")</text>
+        <text x="719" y="288" class="svg-s">适用：循环 / 分支 /</text>
+        <text x="719" y="306" class="svg-s">流式 / 需要中途 update</text>
+        <text x="719" y="328" class="svg-s">拿到：精确字段控制</text>
+        <rect x="924" y="66" width="210" height="272" rx="14" fill="#fff4e0" stroke="#f0c27a"/>
+        <text x="1029" y="94" text-anchor="middle" class="svg-b" fill="#8a4a08">E · 纯 OTel SDK</text>
+        <text x="1029" y="116" text-anchor="middle" class="svg-s">span.set_attribute(…)</text>
+        <text x="944" y="146" class="svg-s">侵入性</text>
+        <rect x="944" y="152" width="170" height="8" rx="4" fill="#f6e6c8"/><rect x="944" y="152" width="160" height="8" rx="4" fill="#b45309"/>
+        <text x="944" y="182" class="svg-s">控制力</text>
+        <rect x="944" y="188" width="170" height="8" rx="4" fill="#f6e6c8"/><rect x="944" y="188" width="170" height="8" rx="4" fill="#b45309"/>
+        <text x="944" y="222" class="svg-m">span.set_attribute(</text>
+        <text x="944" y="240" class="svg-m"> "langfuse.observation.</text>
+        <text x="944" y="258" class="svg-m">  type", "generation")</text>
+        <text x="944" y="288" class="svg-s">适用：非 Python/JS、</text>
+        <text x="944" y="306" class="svg-s">已有 OTel 体系、</text>
+        <text x="944" y="324" class="svg-s">要一份埋点发多个后端</text>
+        <rect x="24" y="356" width="1110" height="56" rx="12" fill="#f7f9fc" stroke="#c9d3e0"/>
+        <text x="44" y="380" class="svg-b" fill="#33445c">推荐组合（不是五选一）</text>
+        <text x="44" y="400" class="svg-s">A 或 B 打底拿到全部 LLM 调用 → C 给自研步骤标业务语义与类型 → D 处理循环/流式等复杂结构 → E 用于跨语言服务，共用同一个 Collector</text>
+      </svg>
+    </div>
+    <div class="figcap">图 1 · 五种埋点方式在"改动量 / 控制力"两个轴上的位置。生产项目通常同时用到 3 种以上。</div>
+  </div>
+
+  <h3>A.1 对比表</h3>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>方式</th><th>改动量</th><th>能拿到什么</th><th>拿不到什么</th><th>什么时候用</th></tr></thead>
+      <tbody>
+        <tr><td><b>A</b> Drop-in 包装</td><td>1 行 import</td><td>每次模型调用的 input/output、model、token、成本、延迟</td><td>业务步骤边界、检索/工具语义、user/session</td><td>验证链路是否通；纯 LLM 调用的小服务</td></tr>
+        <tr><td><b>B</b> 框架自动埋点</td><td>1 个 callback / 1 行 init</td><td>框架内完整调用树，节点类型自动标注</td><td>框架外的自研逻辑；业务维度仍需自己补</td><td>用 LangChain / LangGraph / LlamaIndex / CrewAI；Java、Go 服务</td></tr>
+        <tr><td><b>C</b> 装饰器</td><td>函数上加一行</td><td>函数入参出参自动捕获 + 自定义 name / as_type</td><td>函数内部的分段耗时；不便中途多次 update</td><td>自研的工具函数、检索函数、护栏函数</td></tr>
+        <tr><td><b>D</b> 上下文管理器</td><td>包裹代码块</td><td>精确控制起止、随时 update、手工嵌套子 span</td><td>需要自己写更多代码</td><td>Agent 循环、流式输出、条件分支、需要记录 thinking</td></tr>
+        <tr><td><b>E</b> 纯 OTel SDK</td><td>手动设属性</td><td>完全掌控每个属性；可同时发多个后端</td><td>Langfuse 专有便利（prompt 关联、score、media）需自己补</td><td>非 Python/JS 语言；已有 APM；要厂商中立</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>A.2 五种方式的具体代码</h3>
+  <h4>A · Drop-in 包装（最快验证）</h4>
+<pre><code># pip install langfuse openai
+from langfuse.openai import openai          # 只改这一行
+client = openai.OpenAI()
+resp = client.chat.completions.create(
+    model="gpt-4o",
+    messages=[{"role": "user", "content": "帮我总结这份合同"}],
+)
+# 模型名、input/output、token、成本、延迟已自动记录为 generation</code></pre>
+  <h4>B · 框架自动埋点</h4>
+<pre><code># LangChain / LangGraph
+from langfuse.langchain import CallbackHandler
+handler = CallbackHandler()
+agent.invoke({"input": question}, config={"callbacks": [handler]})
+
+# 非 Python/JS 或第三方框架：用 OTel 生态的 instrumentor
+import openlit
+openlit.init()   # 自动为 OpenAI / Anthropic / 向量库 / 框架产生 gen_ai.* span</code></pre>
+  <h4>C · 装饰器（给自研步骤标语义）</h4>
+<pre><code>from langfuse import observe, get_client
+
+@observe(as_type="retriever", name="retrieve-policy")
+def retrieve_policy(query: str):
+    return vector_db.search(query, top_k=5)
+
+@observe(as_type="tool", name="lookup-order")
+def lookup_order(order_id: str):
+    return order_api.get(order_id)
+
+@observe(as_type="guardrail", name="check-input")
+def check_input(text: str):
+    verdict = guard.check(text)
+    get_client().update_current_span(metadata={
+        "rail": "input", "verdict": verdict.outcome, "mode": verdict.mode,
+    })
+    return verdict</code></pre>
+  <p class="svg-s">装饰器默认捕获函数入参与返回值；若被全局开关关闭，可用 <code>@observe(capture_input=True, capture_output=True)</code> 单独打开。</p>
+  <h4>D · 上下文管理器（Agent 循环的标准写法）</h4>
+<pre><code>from langfuse import get_client
+langfuse = get_client()
+
+with langfuse.start_as_current_observation(
+        as_type="agent", name="handle-refund-request") as root:
+    root.update(input={"query": user_msg})
+    for step in range(MAX_STEPS):
+        # 每一次模型调用都是一个独立 generation —— 不要把整个循环包成一个
+        with langfuse.start_as_current_observation(
+                as_type="generation", name="plan-next-step") as gen:
+            gen.update(input=messages, model="gpt-4o-2024-08-06")
+            out = llm.chat(messages)
+            gen.update(output=out.message,
+                       usage_details={"input": out.usage.prompt_tokens,
+                                      "output": out.usage.completion_tokens},
+                       model_parameters={"temperature": 0.2})
+        if not out.tool_calls:
+            break
+        for call in out.tool_calls:
+            with langfuse.start_as_current_observation(
+                    as_type="tool", name=call.name) as tool:
+                tool.update(input=call.arguments)
+                tool.update(output=run_tool(call))
+    root.update(output={"answer": final_answer})</code></pre>
+  <h4>E · 纯 OTel SDK</h4>
+  <p>见<a href="#s3">第 3.2 节</a>，此处不再重复。</p>
+</section>
+
+<!-- ============ 附录 B ============ -->
+<section class="card appendix" id="a2">
+  <h2>附录 B · Span 定义规范 <span class="badge">你已掌握 · 查证用</span></h2>
+  <h3>B.1 一个 trace 的范围</h3>
+  <p>官方定义：<b>一个 trace = 应用中一个自包含的工作单元</b>。推荐粒度：</p>
+  <ul>
+    <li>聊天机器人：<b>一轮对话</b>一个 trace，<b>整段对话</b>一个 session</li>
+    <li>Agent：<b>一次 agent run</b>（接到任务 → 推理 → 调工具 → 产出结果）一个 trace</li>
+    <li>数据管道：<b>一次 pipeline 执行</b>一个 trace</li>
+  </ul>
+  <p>不要把整段多轮对话塞进一个 trace——你事先不知道对话何时结束，且 trace 会大到无法阅读。</p>
+
+  <h3>B.2 命名规范（把名字当 API 对待）</h3>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>规则</th><th>正例</th><th>反例</th><th>为什么</th></tr></thead>
+      <tbody>
+        <tr><td>动词开头，描述动作</td><td><code>retrieve-context</code></td><td><code>context</code></td><td>trace 树读起来就是一份执行说明</td></tr>
+        <tr><td>低基数，不含动态值</td><td><code>process-order</code></td><td><code>process-order-8945</code></td><td>名字里带 ID，每次都产生新名字，无法分组/筛选/建看板</td></tr>
+        <tr><td>不用模型名做名字</td><td><code>generate-response</code></td><td><code>gpt-4o</code></td><td>换模型后所有评估器、看板、过滤器全部失效；模型本来就是独立字段</td></tr>
+        <tr><td>名字保持稳定</td><td>长期沿用</td><td>随版本改名</td><td>LLM-as-judge 按 name + type 定位观测，改名会静默失配</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>B.3 类型选择决策图</h3>
+  <div class="fig">
+    <div class="fig-scroll">
+      <svg viewBox="0 0 1160 500" role="img" aria-label="observation 类型决策图">
+        <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#6b7a90"/></marker></defs>
+        <text x="24" y="28" class="svg-b" fill="#33445c">这一步在做什么？自上而下匹配第一个成立的</text>
+        <g>
+          <rect x="24" y="44" width="400" height="36" rx="9" fill="#f7f9fc" stroke="#c9d3e0"/><text x="40" y="68" class="svg-t">调用大模型产生文本 / 决策？</text>
+          <rect x="470" y="44" width="180" height="36" rx="9" fill="#eaf0fa" stroke="#a9c0e4"/><text x="560" y="68" text-anchor="middle" class="svg-b" fill="#1f3a6e">generation</text>
+          <rect x="24" y="90" width="400" height="36" rx="9" fill="#f7f9fc" stroke="#c9d3e0"/><text x="40" y="114" class="svg-t">调用模型生成向量？</text>
+          <rect x="470" y="90" width="180" height="36" rx="9" fill="#eaf0fa" stroke="#a9c0e4"/><text x="560" y="114" text-anchor="middle" class="svg-b" fill="#1f3a6e">embedding</text>
+          <rect x="24" y="136" width="400" height="36" rx="9" fill="#f7f9fc" stroke="#c9d3e0"/><text x="40" y="160" class="svg-t">只读取知识、不改变状态（向量库 / DB 查询）？</text>
+          <rect x="470" y="136" width="180" height="36" rx="9" fill="#e7f5ef" stroke="#8fd0b8"/><text x="560" y="160" text-anchor="middle" class="svg-b" fill="#0d7a5f">retriever</text>
+          <rect x="24" y="182" width="400" height="36" rx="9" fill="#f7f9fc" stroke="#c9d3e0"/><text x="40" y="206" class="svg-t">执行一个动作：函数 / API / 写操作？</text>
+          <rect x="470" y="182" width="180" height="36" rx="9" fill="#e7f5ef" stroke="#8fd0b8"/><text x="560" y="206" text-anchor="middle" class="svg-b" fill="#0d7a5f">tool</text>
+          <rect x="24" y="228" width="400" height="36" rx="9" fill="#f7f9fc" stroke="#c9d3e0"/><text x="40" y="252" class="svg-t">自主决策、编排流程与工具？</text>
+          <rect x="470" y="228" width="180" height="36" rx="9" fill="#eaf0fa" stroke="#a9c0e4"/><text x="560" y="252" text-anchor="middle" class="svg-b" fill="#1f3a6e">agent</text>
+          <rect x="24" y="274" width="400" height="36" rx="9" fill="#f7f9fc" stroke="#c9d3e0"/><text x="40" y="298" class="svg-t">把上下文从一步传到另一步的衔接？</text>
+          <rect x="470" y="274" width="180" height="36" rx="9" fill="#f4f7fb" stroke="#c9d3e0"/><text x="560" y="298" text-anchor="middle" class="svg-b" fill="#33445c">chain</text>
+          <rect x="24" y="320" width="400" height="36" rx="9" fill="#f7f9fc" stroke="#c9d3e0"/><text x="40" y="344" class="svg-t">安全 / 合规 / 越狱检查？</text>
+          <rect x="470" y="320" width="180" height="36" rx="9" fill="#e7f5ef" stroke="#8fd0b8"/><text x="560" y="344" text-anchor="middle" class="svg-b" fill="#0d7a5f">guardrail</text>
+          <rect x="24" y="366" width="400" height="36" rx="9" fill="#f7f9fc" stroke="#c9d3e0"/><text x="40" y="390" class="svg-t">对输出打分 / 评估？</text>
+          <rect x="470" y="366" width="180" height="36" rx="9" fill="#f1eefc" stroke="#b8aeea"/><text x="560" y="390" text-anchor="middle" class="svg-b" fill="#3b2f8f">evaluator</text>
+          <rect x="24" y="412" width="400" height="36" rx="9" fill="#f7f9fc" stroke="#c9d3e0"/><text x="40" y="436" class="svg-t">瞬时事件，没有时长？</text>
+          <rect x="470" y="412" width="180" height="36" rx="9" fill="#f4f7fb" stroke="#c9d3e0"/><text x="560" y="436" text-anchor="middle" class="svg-b" fill="#33445c">event</text>
+          <rect x="24" y="458" width="400" height="36" rx="9" fill="#f7f9fc" stroke="#c9d3e0"/><text x="40" y="482" class="svg-t">以上都不是的通用步骤</text>
+          <rect x="470" y="458" width="180" height="36" rx="9" fill="#f4f7fb" stroke="#c9d3e0"/><text x="560" y="482" text-anchor="middle" class="svg-b" fill="#33445c">span</text>
+        </g>
+        <g fill="none" stroke="#6b7a90" stroke-width="1.5">
+          <path d="M424 62 H464" marker-end="url(#ar2)"/><path d="M424 108 H464" marker-end="url(#ar2)"/>
+          <path d="M424 154 H464" marker-end="url(#ar2)"/><path d="M424 200 H464" marker-end="url(#ar2)"/>
+          <path d="M424 246 H464" marker-end="url(#ar2)"/><path d="M424 292 H464" marker-end="url(#ar2)"/>
+          <path d="M424 338 H464" marker-end="url(#ar2)"/><path d="M424 384 H464" marker-end="url(#ar2)"/>
+          <path d="M424 430 H464" marker-end="url(#ar2)"/><path d="M424 476 H464" marker-end="url(#ar2)"/>
+        </g>
+        <rect x="686" y="44" width="450" height="450" rx="14" fill="#fcfdff" stroke="#dbe2ec"/>
+        <text x="706" y="74" class="svg-b" fill="#33445c">为什么类型不能随便选</text>
+        <text x="706" y="104" class="svg-t">· 只有 generation 能承载 model、</text>
+        <text x="706" y="124" class="svg-t">  usage_details、cost_details —— 选错类型，</text>
+        <text x="706" y="144" class="svg-t">  成本与 token 看板直接为空</text>
+        <text x="706" y="174" class="svg-t">· 只有 generation 会生成 trace 的 messages 视图</text>
+        <text x="706" y="204" class="svg-t">· LLM-as-judge 按 name + type 定位目标观测，</text>
+        <text x="706" y="224" class="svg-t">  类型错了评估器就找不到对象</text>
+        <text x="706" y="254" class="svg-t">· tool 类型可在 Tracing 侧边栏一键 "Only" 过滤，</text>
+        <text x="706" y="274" class="svg-t">  排查工具越权时非常高效</text>
+        <text x="706" y="314" class="svg-b" fill="#b3261e">两条硬性结构规则</text>
+        <text x="706" y="344" class="svg-t">① 每次模型调用一个 generation，</text>
+        <text x="706" y="364" class="svg-t">   不要把整个 Agent 循环包成一个 generation</text>
+        <text x="706" y="384" class="svg-s">   否则看不到每步决策、thinking 和上下文膨胀</text>
+        <text x="706" y="414" class="svg-t">② tool 挂在编排它的 agent / span 下，</text>
+        <text x="706" y="434" class="svg-t">   与请求它的 generation 是兄弟节点</text>
+        <text x="706" y="454" class="svg-s">   不要让 tool 悬空挂在 trace 根上</text>
+        <text x="706" y="482" class="svg-s">③ 过滤掉 HTTP / DB / 框架内部噪音 span</text>
+      </svg>
+    </div>
+    <div class="figcap">图 2 · observation 类型决策：Langfuse 支持 10 种类型，类型决定了哪些字段能生效、哪些视图能渲染。</div>
+  </div>
+</section>
+
+<!-- ============ 附录 C ============ -->
+<section class="card appendix" id="a3">
+  <h2>附录 C · 完整 trace 树示例 <span class="badge">结构参考</span></h2>
+  <div class="fig">
+    <div class="fig-scroll">
+      <svg viewBox="0 0 1160 560" role="img" aria-label="退款 Agent 的 trace 树与必送字段">
+        <text x="24" y="26" class="svg-b" fill="#33445c">session: conv-8821（整段对话）</text>
+        <rect x="24" y="38" width="420" height="42" rx="10" fill="#f1eefc" stroke="#b8aeea"/>
+        <text x="40" y="64" class="svg-t">trace · handle-refund-request（一轮请求）</text>
+        <g stroke="#c9d3e0" stroke-width="1.6" fill="none">
+          <path d="M52 80 V520"/>
+          <path d="M52 116 H86"/><path d="M52 168 H86"/><path d="M52 220 H86"/><path d="M52 272 H86"/>
+          <path d="M52 324 H86"/><path d="M52 376 H86"/><path d="M52 428 H86"/><path d="M52 480 H86"/><path d="M52 520 H86"/>
+        </g>
+        <rect x="86" y="96" width="358" height="40" rx="9" fill="#eaf0fa" stroke="#a9c0e4"/>
+        <text x="102" y="121" class="svg-t">agent · handle-refund-request（根）</text>
+        <rect x="86" y="148" width="358" height="40" rx="9" fill="#e7f5ef" stroke="#8fd0b8"/>
+        <text x="102" y="173" class="svg-t">guardrail · check-input</text>
+        <rect x="86" y="200" width="358" height="40" rx="9" fill="#e7f5ef" stroke="#8fd0b8"/>
+        <text x="102" y="225" class="svg-t">retriever · retrieve-policy</text>
+        <rect x="86" y="252" width="358" height="40" rx="9" fill="#eaf0fa" stroke="#a9c0e4"/>
+        <text x="102" y="277" class="svg-t">generation · plan-next-step #1</text>
+        <rect x="86" y="304" width="358" height="40" rx="9" fill="#e7f5ef" stroke="#8fd0b8"/>
+        <text x="102" y="329" class="svg-t">tool · lookup-order</text>
+        <rect x="86" y="356" width="358" height="40" rx="9" fill="#eaf0fa" stroke="#a9c0e4"/>
+        <text x="102" y="381" class="svg-t">generation · plan-next-step #2（同名）</text>
+        <rect x="86" y="408" width="358" height="40" rx="9" fill="#fff4e0" stroke="#f0c27a"/>
+        <text x="102" y="433" class="svg-t">tool · issue-refund（不可逆 → HITL）</text>
+        <rect x="86" y="460" width="358" height="40" rx="9" fill="#eaf0fa" stroke="#a9c0e4"/>
+        <text x="102" y="485" class="svg-t">generation · compose-answer</text>
+        <rect x="86" y="500" width="358" height="40" rx="9" fill="#e7f5ef" stroke="#8fd0b8"/>
+        <text x="102" y="525" class="svg-t">guardrail · check-output</text>
+        <rect x="474" y="38" width="662" height="502" rx="14" fill="#fcfdff" stroke="#dbe2ec"/>
+        <text x="494" y="68" class="svg-b" fill="#33445c">每个节点该送什么</text>
+        <text x="494" y="98" class="svg-b" fill="#3b2f8f">全链路每个 span 都要带（传播）</text>
+        <text x="494" y="120" class="svg-m">langfuse.user.id · langfuse.session.id · langfuse.environment</text>
+        <text x="494" y="140" class="svg-m">langfuse.trace.name · langfuse.trace.tags · langfuse.version</text>
+        <text x="494" y="160" class="svg-m">langfuse.trace.metadata.tenant_id / .channel / .app_release</text>
+        <text x="494" y="196" class="svg-b" fill="#1f3a6e">根 agent</text>
+        <text x="494" y="216" class="svg-t">input = 用户原话；output = 最终答复（可读消息，不是函数参数 JSON）</text>
+        <text x="494" y="236" class="svg-t">metadata：任务类型、是否转人工、审批单号</text>
+        <text x="494" y="272" class="svg-b" fill="#0d7a5f">guardrail</text>
+        <text x="494" y="292" class="svg-m">metadata: rail / stage / verdict / mode / rule / latency_ms</text>
+        <text x="494" y="312" class="svg-t">level=ERROR + statusMessage 表示被拦；瞬时判定也可用 event</text>
+        <text x="494" y="348" class="svg-b" fill="#0d7a5f">retriever</text>
+        <text x="494" y="368" class="svg-t">input = 检索 query；output = 命中片段</text>
+        <text x="494" y="388" class="svg-m">metadata: index / top_k / hit_count / source</text>
+        <text x="494" y="424" class="svg-b" fill="#1f3a6e">generation（每次调用一个）</text>
+        <text x="494" y="444" class="svg-m">model.name · usage_details · model.parameters · prompt.name/.version</text>
+        <text x="494" y="464" class="svg-t">input = 完整 role-labeled 历史；output = 回复 + tool_calls + thinking</text>
+        <text x="494" y="484" class="svg-m">completion_start_time（TTFT）</text>
+        <text x="494" y="518" class="svg-b" fill="#8a4a08">tool</text>
+        <text x="494" y="536" class="svg-t">input = 参数；output = 返回；metadata: call_id / reversible / amount / 审批结果</text>
+      </svg>
+    </div>
+    <div class="figcap">图 4 · 一个真实 Agent trace 的结构与字段清单。注意两次 <code>plan-next-step</code> 同名（低基数），tool 与 generation 是兄弟节点。落地到本项目的字段清单见<a href="#s5">第 5 章</a>。</div>
+  </div>
+</section>
+
+<!-- ============ 附录 D ============ -->
+<section class="card appendix" id="a4">
+  <h2>附录 D · 传输口径与对上一版方案的更正</h2>
+  <div class="warn">
+    <b>① 认证头口径。</b>《企业级Agent可观测性与护栏技术方案-Langfuse自托管+OTel GenAI.html》里写的是 <code>Authorization: Basic base64(pk:sk)</code>（旧版口径）。<b>已核对官方现行 OTel 端点文档</b>，正确写法是：<br>
+    <code>Authorization: Bearer sk-lf-...</code> + <code>langfuse-project-id: &lt;project-id&gt;</code>。<br>
+    以你部署的 Server 版本对应的文档为准，两种口径不要混用。
+  </div>
+  <div class="warn">
+    <b>② 实时摄取头。</b>直连 OTel 上报时必须带 <code>x-langfuse-ingestion-version: 4</code>，否则数据在 v4 数据模型与 v2 API 上<b>可能延迟最多 10 分钟</b>才可见。上一版的"trace 可见延迟 p95 &lt; 60s"要成立，这个头是前提。
+  </div>
+  <p>另外两条容易忽略的传输限制：Langfuse 的 OTLP <b>只支持 HTTP（JSON / protobuf），不支持 gRPC</b>；自托管的 OTel 端点要求 <b>Server ≥ v3.22.0</b>，旧版本访问 <code>/api/public/otel/v1/traces</code> 会 404。</p>
+<pre><code># 更正后的 Collector exporter 片段
+exporters:
+  otlphttp/langfuse:
+    endpoint: https://langfuse.corp.example/api/public/otel
+    headers:
+      Authorization: "Bearer ${env:LANGFUSE_SECRET_KEY}"
+      langfuse-project-id: "${env:LANGFUSE_PROJECT_ID}"
+      x-langfuse-ingestion-version: "4"</code></pre>
+  <div class="note"><b>核对结论（2026-12-27）：</b>上述三项（Bearer + project-id、ingestion-version:4、仅 HTTP / ≥ v3.22.0）均与官方 <i>OpenTelemetry endpoint</i> 文档一致，v1 的"更正"本身是对的；v2 仅补上了被更正文件的名称与核对状态，避免读者不知道改的是哪份方案。</div>
+</section>
+
+<!-- ============ 附录 E ============ -->
+<section class="card appendix" id="a5">
+  <h2>附录 E · v1 → v2 优化说明（为什么这样改）</h2>
+  <div class="table-scroll">
+    <table class="wide">
+      <thead><tr><th>v1 的问题</th><th>v2 的改动</th><th>原因</th></tr></thead>
+      <tbody>
+        <tr><td>按"知识完整性"排序：五种埋点方式（第 2 章）、span 定义（第 3 章）占了大量前置篇幅</td><td>重排为主答案 1–6 章 + 附录 A/B，明确"你已掌握 / 本文待补"</td><td>你已说明知道部署、SDK 集成、埋点方式、span 定义；文档应按<b>认知缺口</b>而非知识体系组织，把稀缺的注意力放在"送什么数据"</td></tr>
+        <tr><td>缺"源数据 → span 属性"这一层；4.1/4.2 只有协议层映射</td><td>新增第 2.1 节三层映射主表（源数据 / 属性 / 字段 / 级别 / 分析能力）与图 A 因果链</td><td>你问的是"怎么获取源数据和对应 span langfuse 属性的对应关系""帮助我把需要的数据给到 langfuse"；左列必须是你代码里已有的变量，才能直接照着埋</td></tr>
+        <tr><td>五段示例代码分散，第 7 章示例依赖未定义函数</td><td>新增第 3 章最小可运行实现（覆盖 P0 全集 + propagate + score + flush）</td><td>从"看懂"到"能用"差一份可复制的起步代码；示例必须自洽、能跑</td></tr>
+        <tr><td>示例是虚构的退款 Agent，与配套方案 / tracing.py 脱节</td><td>新增第 5 章本项目落地清单与代码对应关系表</td><td>把通用指南变成可执行的项目规范；直接复用既有 ID 与红线（证据包只留 ID）</td></tr>
+        <tr><td>缺"一次性完整 span""属性类型约束""score 专用通道"三条机制</td><td>补入 6.3 / 6.4 / 6.5，并在坑速查加"update 了没变 / 重复节点"</td><td>这三条是官方 v4 迁移文档的明确要求，也是"数据送了但结果不对"的高频根因</td></tr>
+        <tr><td>2.4 表把 model/usage/cost 的适用类型写成 "generation / embedding"</td><td>改为 generation，并加注官方 <i>Generation only.</i> 口径</td><td>与官方映射表对齐，避免误以为 embedding 观测也走成本/用量映射链</td></tr>
+        <tr><td>P0 表没有验证方式；分析菜谱没有优先级列</td><td>P0 加"怎么一眼验证"，菜谱加"级别"列</td><td>把"字段 → 能力"变成可验收的闭环，上线自检有据可依</td></tr>
+        <tr><td>第 10 节"对上一版方案的两处更正"未点名文件、未给核对状态</td><td>点名被更正文件，并写明已核对官方现行口径的结论</td><td>避免读者混淆"上一版"指哪份；给结论一个可复核的状态</td></tr>
+        <tr><td>821 行长文只有开头目录；无导航高亮、无代码复制、无打印样式、宽表横向滚动丢首列</td><td>加固定侧栏 + 滚动高亮 + 进度条、代码复制按钮、宽表首列吸附、回顶按钮、打印样式与移动端布局</td><td>这是一份要反复查的"手册"，不是一次性读物；查证效率与可读性直接影响落地质量</td></tr>
+        <tr><td>footer 只写"核对自官方文档"，无可复核链接</td><td>footer 列出官方文档链接</td><td>字段口径会随版本变化，必须能自己复核</td></tr>
+        <tr><td>优化点只存在于对话里</td><td>内置本附录</td><td>文档自解释，脱离本次对话也能知道改了什么、为什么改</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="note"><b>什么没改、为什么：</b>v1 的技术主体（10 种 observation type、三通道 metadata、优先级链、静默改写规则、认证与实时摄取头、命名规范、P0/P1/P2 分级）经逐条核对与官方一致，因此<b>全部保留</b>，仅做口径精修与位置调整。v2 是"重构 + 补齐"，不是"纠错版"。</div>
+</section>
+
+<footer>
+  字段映射、类型取值、摄取改写规则与最佳实践核对自 Langfuse 官方文档（核对日 2026-12-27）：
+  <a href="https://langfuse.com/docs/integrations/opentelemetry">OpenTelemetry / Attribute Mapping</a> ·
+  <a href="https://langfuse.com/docs/opentelemetry/get-started">OTel Endpoint &amp; Auth</a> ·
+  <a href="https://langfuse.com/integrations/native/opentelemetry/migration-to-v4">Migration to v4</a> ·
+  <a href="https://langfuse.com/docs/observability/data-model">Observability Data Model</a> ·
+  <a href="https://langfuse.com/docs/observability/sdk/instrumentation">Instrumentation</a> ·
+  <a href="https://langfuse.com/docs/observability/features/observation-types">Observation Types</a><br>
+  SDK 方法名与版本门槛请以你安装的 SDK 版本文档为准。配套文件：<code>langfuse/langfuse-observability-design.md</code>、<code>tracing.py</code>、<code>instrumentation.ts</code>。
+</footer>
+
+</main>
+</div>
+</div>
+
+<button class="backtop" id="backtop" aria-label="回到顶部">↑</button>
+<script>
+(function(){
+  // 代码复制
+  document.querySelectorAll('pre').forEach(function(pre){
+    var btn=document.createElement('button');
+    btn.className='copy-btn'; btn.type='button'; btn.textContent='复制';
+    btn.addEventListener('click',function(){
+      var txt=pre.querySelector('code')?pre.querySelector('code').innerText:pre.innerText;
+      var done=function(){btn.textContent='已复制';btn.classList.add('done');
+        setTimeout(function(){btn.textContent='复制';btn.classList.remove('done');},1600);};
+      if(navigator.clipboard&&navigator.clipboard.writeText){
+        navigator.clipboard.writeText(txt).then(done,function(){fallback(txt,done);});
+      }else{fallback(txt,done);}
+    });
+    pre.appendChild(btn);
+  });
+  function fallback(txt,cb){
+    var ta=document.createElement('textarea');ta.value=txt;ta.style.position='fixed';ta.style.opacity='0';
+    document.body.appendChild(ta);ta.select();try{document.execCommand('copy');cb();}catch(e){}document.body.removeChild(ta);
+  }
+  // 侧栏高亮 + 阅读进度
+  var links=Array.prototype.slice.call(document.querySelectorAll('nav.side a[href^="#"]'));
+  var targets=links.map(function(a){return document.querySelector(a.getAttribute('href'));}).filter(Boolean);
+  var bar=document.getElementById('progbar'), backtop=document.getElementById('backtop');
+  function onScroll(){
+    var y=window.scrollY||document.documentElement.scrollTop;
+    var h=document.documentElement.scrollHeight-window.innerHeight;
+    bar.style.width=(h>0?Math.min(100,Math.max(0,y/h*100)):0)+'%';
+    backtop.style.display=y>500?'block':'none';
+    var idx=0;
+    for(var i=0;i<targets.length;i++){if(targets[i].getBoundingClientRect().top<=140)idx=i;}
+    links.forEach(function(a,i){a.classList.toggle('active',i===idx);});
+  }
+  window.addEventListener('scroll',onScroll,{passive:true});
+  window.addEventListener('resize',onScroll);
+  onScroll();
+  backtop.addEventListener('click',function(){window.scrollTo({top:0,behavior:'smooth'});});
+})();
+</script>
+</body>
+</html>
