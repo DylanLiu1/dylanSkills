@@ -32,7 +32,7 @@ AI Agent、BDD / AI 自动化测试、AWS 认证相关的技术方案、架构�
 
 | 文档 | 类型 | 说明 |
 | --- | --- | --- |
-| [AI 时代双轴安全防御与 Agent 安全设计](https://dylanliu1.github.io/dylanSkills/AI-Agent/AI%E6%97%B6%E4%BB%A3%E5%8F%8C%E8%BD%B4%E5%AE%89%E5%85%A8%E9%98%B2%E5%BE%A1%E4%B8%8EAgent%E5%AE%89%E5%85%A8%E8%AE%BE%E8%AE%A1%E6%96%B9%E6%A1%88.html) | HTML | Cyber Security × Agent Guardrails / Observability / Sandbox 双轴防御 |
+| [AI 时代双轴安全防御与 Agent 安全设计](https://dylanliu1.github.io/dylanSkills/AI-Security/AI%E6%97%B6%E4%BB%A3%E5%8F%8C%E8%BD%B4%E5%AE%89%E5%85%A8%E9%98%B2%E5%BE%A1%E4%B8%8EAgent%E5%AE%89%E5%85%A8%E8%AE%BE%E8%AE%A1%E6%96%B9%E6%A1%88.html) | HTML | Cyber Security × Agent Guardrails / Observability / Sandbox 双轴防御 |
 
 ## BDD / AI 自动化测试 · 方法论与趋势
 
