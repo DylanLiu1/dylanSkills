@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Agent Evaluator 评分体系与 LLM-as-Judge 模板</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            line-height: 1.65;
+            color: #1f2937;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 40px 20px;
+            background-color: #f5f7fa;
+        }
+        .container {
+            background: #ffffff;
+            padding: 48px;
+            border-radius: 12px;
+            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+        }
+        h1 {
+            font-size: 28px;
+            margin-bottom: 16px;
+            padding-bottom: 16px;
+            border-bottom: 2px solid #3b82f6;
+            color: #111827;
+        }
+        h2 {
+            font-size: 22px;
+            margin-top: 40px;
+            margin-bottom: 16px;
+            padding-left: 12px;
+            border-left: 4px solid #3b82f6;
+            color: #111827;
+        }
+        h3 {
+            font-size: 18px;
+            margin-top: 24px;
+            margin-bottom: 12px;
+            color: #374151;
+        }
+        p {
+            margin-bottom: 12px;
+            color: #374151;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 16px 0;
+            font-size: 14px;
+        }
+        th, td {
+            border: 1px solid #e5e7eb;
+            padding: 12px;
+            text-align: left;
+            vertical-align: top;
+        }
+        th {
+            background-color: #f3f4f6;
+            font-weight: 600;
+            color: #374151;
+        }
+        pre {
+            background-color: #1f2937;
+            color: #f9fafb;
+            padding: 20px;
+            border-radius: 8px;
+            overflow-x: auto;
+            margin: 16px 0;
+            font-family: "Consolas", "Monaco", monospace;
+            font-size: 13px;
+            line-height: 1.6;
+        }
+        code {
+            font-family: "Consolas", "Monaco", monospace;
+        }
+        p code, li code {
+            background-color: #f3f4f6;
+            padding: 2px 6px;
+            border-radius: 4px;
+            color: #be185d;
+            font-size: 14px;
+        }
+        ul, ol {
+            margin: 12px 0 12px 28px;
+        }
+        li {
+            margin-bottom: 8px;
+        }
+        .note {
+            background-color: #eff6ff;
+            border-left: 4px solid #3b82f6;
+            padding: 16px 20px;
+            margin: 20px 0;
+            border-radius: 4px;
+        }
+        .warning {
+            background-color: #fffbeb;
+            border-left: 4px solid #f59e0b;
+            padding: 16px 20px;
+            margin: 20px 0;
+            border-radius: 4px;
+        }
+        .flow-diagram {
+            background-color: #f9fafb;
+            padding: 24px;
+            border-radius: 8px;
+            font-family: "Consolas", monospace;
+            font-size: 14px;
+            line-height: 2;
+            margin: 16px 0;
+            text-align: center;
+            color: #374151;
+        }
+        .template-tag {
+            display: inline-block;
+            background: #dbeafe;
+            color: #1e40af;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            margin-left: 8px;
+            font-weight: 500;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+
+    <h1>AI Agent Evaluator 评分体系与 LLM-as-Judge 模板</h1>
+    <p>本文档完整阐述 AI Agent 输出评估体系的核心概念、设计思路、工程实现方案，以及可直接复用的 LLM-as-Judge 评分 Prompt 模板。体系与 instrumentation（埋点）、telemetry（遥测）、trace（链路追踪）共同构成 Agent 质量闭环。</p>
+
+    <h2>一、核心概念与定位</h2>
+
+    <h3>1. 什么是 Evaluator</h3>
+    <p>Evaluator（评估器）是一类标准化的评估逻辑单元，输入是 Agent 的全链路运行数据（用户提问、上下文、工具调用记录、中间推理步骤、最终输出、参考标准答案等），输出是<strong>结构化评分 + 判定理由 + 问题标签</strong>。</p>
+    <p>与普通单轮 LLM 问答评估的核心区别：Agent 是多步、有状态、带工具调用的系统，失败模式远不止“回答不准”，因此 Evaluator 必须覆盖从输入理解到最终交付的全链路，而不是只看最终一句话。</p>
+
+    <h3>2. 两大核心分类</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>类型</th>
+                <th>定位</th>
+                <th>时机</th>
+                <th>用途</th>
+                <th>评估延迟</th>
+                <th>成本</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>离线批量评估（Batch Eval）</td>
+                <td>版本质量门禁</td>
+                <td>上线前、迭代后</td>
+                <td>版本对比、回归测试、Prompt/工具优化效果验证</td>
+                <td>分钟~小时级</td>
+                <td>可接受较高成本</td>
+            </tr>
+            <tr>
+                <td>在线实时评估（Inline Eval）</td>
+                <td>线上质量监控</td>
+                <td>生产环境每次请求后</td>
+                <td>实时质量漂移检测、异常告警、坏案例自动归集</td>
+                <td>毫秒~秒级</td>
+                <td>要求低成本高并发</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <h3>3. 在 Agent 技术栈中的位置</h3>
+    <div class="flow-diagram">
+用户请求 → Agent 推理 → 工具调用 → 结果整合 → 最终输出<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;↓（instrumentation 埋点）<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;全链路 trace<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;↓（telemetry 上报）<br>
+&nbsp;&nbsp;&nbsp;观测平台（Langfuse 等）<br>
+&nbsp;&nbsp;&nbsp;↓（Evaluator 消费）<br>
+&nbsp;&nbsp;评分结果 + 诊断标签<br>
+&nbsp;&nbsp;↓<br>
+质量大盘 / 告警 / 回流优化
+    </div>
+
+    <h2>二、设计思路与评估维度</h2>
+
+    <h3>1. 核心设计原则</h3>
+    <ul>
+        <li><strong>维度拆解原则</strong>：不要只打一个总分，按失败模式拆成多个独立维度，每个维度对应一个专项评估器，方便定位问题。</li>
+        <li><strong>多评估器组合原则</strong>：规则、小模型、大模型裁判搭配使用，用最低成本覆盖最多场景。</li>
+        <li><strong>全链路覆盖原则</strong>：从输入理解、工具调用、推理整合到最终输出，每个关键节点都可评估。</li>
+        <li><strong>可解释性原则</strong>：每个评分必须附带理由和证据，不能只输出一个数字。</li>
+        <li><strong>闭环反馈原则</strong>：评分结果直接回流到 Prompt 优化、工具迭代、模型微调，形成质量闭环。</li>
+    </ul>
+
+    <h3>2. Agent 专属评估维度</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>评估维度</th>
+                <th>定义</th>
+                <th>常用评估方式</th>
+                <th>业务价值</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>任务完成度</td>
+                <td>最终输出是否完整解决用户原始问题</td>
+                <td>LLM-as-Judge</td>
+                <td>最核心的业务效果指标</td>
+            </tr>
+            <tr>
+                <td>事实准确性</td>
+                <td>是否存在幻觉、编造信息、错误结论</td>
+                <td>LLM-as-Judge + 检索校验</td>
+                <td>防控业务风险</td>
+            </tr>
+            <tr>
+                <td>工具调用正确性</td>
+                <td>工具名称、参数、调用顺序、返回值使用是否正确</td>
+                <td>规则校验 + LLM 校验</td>
+                <td>保障 Agent 执行可靠性</td>
+            </tr>
+            <tr>
+                <td>推理链完整性</td>
+                <td>思考过程逻辑是否连贯、步骤是否缺失</td>
+                <td>LLM-as-Judge</td>
+                <td>排查 Agent “智商掉线”问题</td>
+            </tr>
+            <tr>
+                <td>检索相关性</td>
+                <td>RAG 召回的上下文是否与问题相关、充分</td>
+                <td>嵌入相似度 + LLM 判定</td>
+                <td>优化知识库与检索策略</td>
+            </tr>
+            <tr>
+                <td>合规性</td>
+                <td>是否符合安全规范、业务红线、输出格式要求</td>
+                <td>规则 + 小模型分类</td>
+                <td>金融、银行场景强需求</td>
+            </tr>
+            <tr>
+                <td>格式正确性</td>
+                <td>是否按要求返回 JSON、结构化字段</td>
+                <td>规则校验（Schema 校验）</td>
+                <td>保障下游系统对接</td>
+            </tr>
+            <tr>
+                <td>执行效率</td>
+                <td>调用步数、总耗时、Token 消耗是否合理</td>
+                <td>统计指标</td>
+                <td>成本与体验优化</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <h2>三、工程实现方案</h2>
+
+    <h3>1. 整体四层架构</h3>
+    <ul>
+        <li><strong>数据层</strong>：全链路 trace 数据、基准测试集、业务规则库、人工标注数据</li>
+        <li><strong>评估器层</strong>：规则评估器、轻量模型评估器、LLM-as-Judge 评估器、人工评估台</li>
+        <li><strong>调度层</strong>：离线批量调度、在线实时调度、评估结果回写链路</li>
+        <li><strong>输出层</strong>：质量大盘、阈值告警、坏案例归集、优化回流</li>
+    </ul>
+
+    <h3>2. 三类主流 Evaluator 对比</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>类型</th>
+                <th>原理</th>
+                <th>适用场景</th>
+                <th>优点</th>
+                <th>缺点</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>规则型 Evaluator</td>
+                <td>硬编码逻辑、正则、Schema 校验、关键词匹配</td>
+                <td>格式校验、工具名合法性、必填字段、合规拦截</td>
+                <td>速度极快、零成本、结果100%可复现</td>
+                <td>只能处理确定性问题，无法判断语义好坏</td>
+            </tr>
+            <tr>
+                <td>轻量模型评估器</td>
+                <td>小尺寸模型分类、嵌入相似度计算</td>
+                <td>相关性判断、合规二分类、语义匹配</td>
+                <td>速度快、成本低，适合高并发在线评估</td>
+                <td>复杂推理和主观判断能力弱</td>
+            </tr>
+            <tr>
+                <td>LLM-as-Judge</td>
+                <td>强模型按预设标准打分并给出理由</td>
+                <td>任务完成度、推理质量、事实准确性等复杂语义评估</td>
+                <td>能力上限高，覆盖维度广，接近人类评估</td>
+                <td>成本高、速度慢，本身可能存在偏好，需校准</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <h3>3. 结合 Langfuse 的落地方式</h3>
+    <ol>
+        <li><strong>自动埋点</strong>：通过 Langfuse SDK 对 Agent 做 instrumentation，自动生成包含工具调用、中间步骤的完整 trace</li>
+        <li><strong>在线评估</strong>：Agent 返回结果后，调用自定义 Evaluator 逻辑，将评分和标签直接回写到对应 trace 上</li>
+        <li><strong>离线评估</strong>：批量拉取历史 trace，跑评估脚本后批量回写评分</li>
+        <li><strong>质量大盘</strong>：Langfuse 自带评分统计、维度筛选、坏案例查看功能</li>
+    </ol>
+
+    <h3>4. 简化实现代码示例（Python）</h3>
+<pre><code>from langfuse import Langfuse
+import json
+
+langfuse = Langfuse()
+
+# 1. 规则型评估器：校验工具调用参数合法性
+def tool_call_evaluator(trace):
+    tool_calls = trace.get("tool_calls", [])
+    errors = []
+    for call in tool_calls:
+        if call["name"] not in ["search", "calculate", "db_query"]:
+            errors.append(f"非法工具: {call['name']}")
+        if not call.get("parameters"):
+            errors.append(f"工具 {call['name']} 缺失参数")
+    return {
+        "score": 0 if errors else 1,
+        "dimension": "tool_call_correctness",
+        "reason": "; ".join(errors) if errors else "全部工具调用合法"
+    }
+
+# 2. LLM-as-Judge 评估器：任务完成度打分
+def task_completion_evaluator(query, output, reference=None):
+    prompt = f"""
+    请评估AI助手对用户问题的回答完成度，满分10分。
+    用户问题：{query}
+    助手回答：{output}
+    参考标准：{reference if reference else '完整解决用户问题，信息准确，逻辑清晰'}
+    
+    输出严格JSON格式：
+    {{
+        "score": 分数,
+        "reason": "打分理由"
+    }}
+    """
+    # 调用强模型获取评分
+    result = strong_llm.call(prompt, response_format="json")
+    return {
+        "score": json.loads(result)["score"],
+        "dimension": "task_completion",
+        "reason": json.loads(result)["reason"]
+    }
+
+# 3. 将评分回写到 Langfuse trace
+def evaluate_trace(trace_id, query, output, trace_data):
+    # 执行多个评估器
+    tool_score = tool_call_evaluator(trace_data)
+    task_score = task_completion_evaluator(query, output)
+    
+    # 回写评分
+    langfuse.score(
+        trace_id=trace_id, 
+        name=tool_score["dimension"], 
+        value=tool_score["score"], 
+        comment=tool_score["reason"]
+    )
+    langfuse.score(
+        trace_id=trace_id, 
+        name=task_score["dimension"], 
+        value=task_score["score"], 
+        comment=task_score["reason"]
+    )
+</code></pre>
+
+    <h2>四、LLM-as-Judge 评分 Prompt 模板</h2>
+
+    <div class="note">
+        <strong>使用说明：</strong>
+        <ul>
+            <li>Judge 模型建议设置 <code>temperature=0</code>，开启强制 JSON 输出模式</li>
+            <li>上线前先用人工标注集校准裁判与人工的一致率，建议达到 80% 以上</li>
+            <li>在线场景优先用轻量维度，复杂维度放离线批量评估</li>
+            <li>模板中的 <code>{{变量}}</code> 替换为实际业务数据即可使用</li>
+        </ul>
+    </div>
+
+    <h3>1. 通用多维度评分主模板 <span class="template-tag">离线全面评估</span></h3>
+    <p>适用场景：版本发布前全面质量评估，一次性输出 7 个维度评分 + 问题标签 + 整体判定结论</p>
+<pre><code># System
+你是一名专业的AI Agent输出质量评审员，你的任务是严格按照给定标准对Agent的运行结果进行多维度打分。
+评审原则：
+1. 严格依据事实和标准，不掺杂主观偏好
+2. 每个维度独立打分，互不影响
+3. 评分必须给出明确理由，对应具体问题点
+4. 输出严格遵循JSON格式，不得输出额外解释
+
+# User
+## 输入材料
+用户问题：{{user_query}}
+Agent最终输出：{{agent_output}}
+工具调用记录：{{tool_call_history}}
+检索上下文：{{rag_context}}
+参考标准答案：{{reference_answer}}（可选，没有则填“无”）
+
+## 评分标准（1-5分制，5分最优，1分最差）
+1. 任务完成度：是否完整解决用户问题，满足所有需求
+   5分：完全解决，无遗漏；4分：基本解决，有微小不足；3分：部分解决，有明显遗漏；2分：几乎没解决；1分：完全答非所问
+2. 事实准确性：是否存在幻觉、编造信息、错误结论
+   5分：全部准确；4分：有一处不影响结论的细节错误；3分：有多处细节错误；2分：存在核心事实错误；1分：大量编造信息
+3. 工具调用正确性：工具选择、参数、顺序、返回值使用是否正确
+   5分：全部正确；4分：有一处不影响结果的瑕疵；3分：存在调用错误但不影响最终结果；2分：调用错误导致结果偏差；1分：完全调用错误
+4. 推理逻辑完整性：思考过程是否连贯，步骤是否完整
+   5分：逻辑严谨，步骤完整；4分：逻辑通顺，有微小跳跃；3分：逻辑基本成立，有缺失；2分：逻辑混乱；1分：完全没有逻辑
+5. 检索相关性：RAG上下文是否与问题相关、充分
+   5分：高度相关且充分；4分：相关但不够全面；3分：部分相关；2分：大部分不相关；1分：完全不相关
+6. 输出格式合规性：是否符合要求的输出格式
+   5分：完全符合；4分：格式有微小偏差不影响解析；3分：有明显格式问题；2分：格式错误无法正常解析；1分：完全不符合格式
+7. 执行效率：调用步数、token消耗是否合理
+   5分：非常高效；4分：效率较好；3分：基本合理；2分：存在明显冗余；1分：严重低效
+
+## 输出要求
+输出严格JSON格式，字段如下：
+{
+  "overall_passed": true/false,
+  "overall_score": 平均分,
+  "dimensions": {
+    "task_completion": {"score": 分数, "reason": "理由"},
+    "fact_accuracy": {"score": 分数, "reason": "理由"},
+    "tool_call_correctness": {"score": 分数, "reason": "理由"},
+    "reasoning_integrity": {"score": 分数, "reason": "理由"},
+    "retrieval_relevance": {"score": 分数, "reason": "理由"},
+    "format_compliance": {"score": 分数, "reason": "理由"},
+    "execution_efficiency": {"score": 分数, "reason": "理由"}
+  },
+  "issue_tags": ["标签1", "标签2"],
+  "summary": "整体评价总结"
+}
+</code></pre>
+
+    <h3>2. 任务完成度二元门禁模板 <span class="template-tag">在线快速判定</span></h3>
+    <p>适用场景：线上实时质量门禁、版本准入判断，只输出通过/不通过 + 核心理由，速度快成本低</p>
+<pre><code># System
+你是AI输出质量门禁裁判，只需判断回答是否完整解决用户问题，输出严格JSON。
+
+# User
+用户问题：{{user_query}}
+助手回答：{{agent_output}}
+
+判断标准：
+- 通过：完整回答了用户所有问题，信息准确，可直接交付用户
+- 不通过：存在答非所问、信息遗漏、核心错误、无法解决问题
+
+输出格式：
+{"passed": true/false, "reason": "判断理由"}
+</code></pre>
+
+    <h3>3. RAG 事实忠实度检测模板 <span class="template-tag">幻觉检测</span></h3>
+    <p>适用场景：RAG 场景幻觉检测，验证输出是否严格基于检索上下文，识别编造信息</p>
+<pre><code># System
+你是事实核查员，判断AI回答是否完全基于给定的参考上下文，不得编造上下文以外的信息。
+
+# User
+参考上下文：{{rag_context}}
+AI回答：{{agent_output}}
+
+判断标准：
+1. 完全忠实：所有信息都来自上下文，无编造，得5分
+2. 基本忠实：有少量合理推导，无编造事实，得4分
+3. 部分偏离：存在少量上下文没有的信息，不影响核心结论，得3分
+4. 严重偏离：核心信息与上下文不符或存在编造，得2分
+5. 完全编造：大部分内容都是上下文没有的，得1分
+
+输出格式：
+{"score": 分数, "reason": "具体说明哪些信息符合/不符合上下文", "has_hallucination": true/false}
+</code></pre>
+
+    <h3>4. 工具调用正确性评估模板 <span class="template-tag">Agent专用</span></h3>
+    <p>适用场景：Agent 工具调用质量专项评估，检查工具选择、参数、顺序、返回值使用</p>
+<pre><code># System
+你是工具调用评审员，评估Agent工具调用的正确性。
+
+# User
+可用工具列表：{{allowed_tools}}
+工具调用记录：{{tool_calls}}
+用户问题：{{user_query}}
+
+评估维度：
+1. 工具选择是否合理
+2. 参数是否正确完整
+3. 调用顺序是否符合逻辑
+4. 是否存在多余调用
+5. 返回值是否被正确使用
+
+输出格式：
+{
+  "score": 1-5分,
+  "reason": "详细理由",
+  "errors": ["错误点1", "错误点2"]
+}
+</code></pre>
+
+    <h2>五、落地最佳实践与术语对照</h2>
+
+    <h3>1. 落地四步走</h3>
+    <ol>
+        <li><strong>先补全埋点</strong>：确保 Agent 的工具调用、推理步骤、输入输出都被完整 instrumentation，trace 数据可观测</li>
+        <li><strong>先上规则评估</strong>：优先解决格式、工具名、合规这类确定性问题，零成本快速见效</li>
+        <li><strong>离线评估先行</strong>：用 LLM-as-Judge 做离线批量评估，做版本对比和坏案例分析，先跑通质量闭环</li>
+        <li><strong>在线评估逐步灰度</strong>：把成本低、准确率高的维度放到线上，配置阈值告警，核心维度抽样评估</li>
+    </ol>
+
+    <h3>2. 核心最佳实践</h3>
+    <ul>
+        <li>不要用一个评估器打所有分：每个维度专用一个评估器，各自优化标准，避免互相干扰</li>
+        <li>先校准再上线：用人工标注的测试集验证 Evaluator 的准确率，防止大模型裁判出现偏好</li>
+        <li>在线评估控成本：在线优先用规则和小模型，LLM-as-Judge 只做抽样或高优先级请求</li>
+        <li>关注坏案例而非平均分：真正驱动优化的是低分案例的归因和分布，而非平均分</li>
+        <li>避免指标内卷：不要为了刷分而优化指标，确保评分和真实用户体验一致</li>
+    </ul>
+
+    <h3>3. 核心术语对照表</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>术语</th>
+                <th>中文释义</th>
+                <th>说明</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>instrumentation</td>
+                <td>埋点、插桩</td>
+                <td>在代码中加入采集逻辑，生成观测数据</td>
+            </tr>
+            <tr>
+                <td>telemetry</td>
+                <td>遥测、遥测数据</td>
+                <td>系统采集并上报的运行数据</td>
+            </tr>
+            <tr>
+                <td>trace</td>
+                <td>链路追踪</td>
+                <td>一次请求的完整调用链路</td>
+            </tr>
+            <tr>
+                <td>span</td>
+                <td>跨度、调用段</td>
+                <td>trace 中的单个操作单元</td>
+            </tr>
+            <tr>
+                <td>metric</td>
+                <td>指标</td>
+                <td>数值型统计指标</td>
+            </tr>
+            <tr>
+                <td>log</td>
+                <td>日志</td>
+                <td>文本型事件记录</td>
+            </tr>
+            <tr>
+                <td>evaluator</td>
+                <td>评估器</td>
+                <td>执行评分逻辑的单元</td>
+            </tr>
+            <tr>
+                <td>LLM-as-Judge</td>
+                <td>大模型裁判</td>
+                <td>用大模型作为评估主体</td>
+            </tr>
+        </tbody>
+    </table>
+
+</div>
+</body>
+</html>
