@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Sandbox 到底隔离什么 · 边界、机制与责任分工</title>
+<style>
+:root{
+  --background:#f5f7fa; --card:#ffffff; --card-foreground:#1b2330;
+  --foreground:#1b2330; --muted-foreground:#5b6b80; --muted:#eef1f6;
+  --secondary:#f1f4f9; --border:#d7dee9; --radius:12px;
+  --viz-series-1:#2f6fdb; --viz-series-2:#0d8a7e; --viz-series-3:#d2604f;
+  --viz-series-4:#6b57c4; --viz-series-6:#c08a2a; --viz-series-7:#2e8b57;
+  --viz-series-8:#c0392b; --viz-series-9:#8a95a5;
+  --status-info:#2f6fdb; --status-info-surface:#eaf2fd;
+  --status-warning:#b07818; --status-warning-surface:#fdf3e0;
+  --status-success:#1e7a52; --status-success-surface:#e7f5ef;
+  --status-danger:#b3261e; --status-danger-surface:#fdecea;
+  --font-sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",Arial,sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-size:14px;line-height:1.75;-webkit-font-smoothing:antialiased}
+.wrap{max-width:940px;margin:0 auto;padding:40px 24px 72px}
+header{border-bottom:1px solid var(--border);padding-bottom:24px;margin-bottom:28px}
+h1{font-size:26px;font-weight:500;line-height:1.4;margin:0 0 10px}
+.sub{color:var(--muted-foreground);font-size:14px;margin:0}
+.meta{color:var(--muted-foreground);font-size:12px;margin-top:14px}
+h2{font-size:19px;font-weight:500;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid var(--border)}
+h3{font-size:15px;font-weight:500;margin:26px 0 10px}
+p{margin:0 0 14px}
+a{color:var(--status-info);text-decoration:none}
+a:hover{text-decoration:underline}
+.toc{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:18px 22px;margin-bottom:12px}
+.toc-t{font-weight:500;margin-bottom:8px}
+.toc ol{margin:0;padding-left:20px;columns:2;column-gap:32px}
+.toc li{margin:3px 0;break-inside:avoid}
+.callout{background:var(--status-info-surface);border-left:3px solid var(--status-info);border-radius:8px;padding:16px 20px;margin:18px 0}
+.callout.warn{background:var(--status-warning-surface);border-left-color:var(--status-warning)}
+.callout.ok{background:var(--status-success-surface);border-left-color:var(--status-success)}
+.callout p:last-child{margin-bottom:0}
+.lead{font-size:15px}
+.tablewrap{overflow-x:auto;margin:16px 0 20px}
+table{border-collapse:collapse;width:100%;font-size:13px;background:var(--card)}
+th,td{border:1px solid var(--border);padding:10px 12px;text-align:left;vertical-align:top;line-height:1.6}
+th{background:var(--muted);font-weight:500;white-space:nowrap}
+td:first-child{font-weight:500;white-space:nowrap}
+code{font-family:var(--font-mono);font-size:12px;background:var(--muted);padding:2px 5px;border-radius:4px}
+pre{background:var(--secondary);border:1px solid var(--border);border-radius:8px;padding:16px 18px;overflow-x:auto;font-family:var(--font-mono);font-size:12px;line-height:1.7;margin:14px 0 20px}
+pre code{background:none;padding:0;font-size:12px}
+ul,ol{padding-left:22px;margin:0 0 16px}
+li{margin:6px 0}
+figure{margin:22px 0;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:20px}
+figcaption{font-size:12px;color:var(--muted-foreground);margin-top:10px;text-align:center}
+svg{display:block;width:100%;height:auto}
+svg text{font-family:var(--font-sans)}
+.t{font-size:14px;fill:var(--foreground)}
+.ts{font-size:12px;fill:var(--muted-foreground)}
+.th{font-size:14px;font-weight:500;fill:var(--foreground)}
+.box{fill:var(--secondary);stroke:var(--border);stroke-width:.5}
+.arr{stroke:var(--muted-foreground);stroke-width:1.5;fill:none;marker-end:url(#arrowhead)}
+.c-blue{--node-bg:#eaf2fd;--node-border:#a8c6ef;--node-text:#1c4f96}
+.c-amber{--node-bg:#fdf1e0;--node-border:#ecc79a;--node-text:#8a5a16}
+.steps{counter-reset:step;list-style:none;padding:0}
+.steps li{counter-increment:step;position:relative;padding-left:38px;margin:12px 0}
+.steps li::before{content:counter(step);position:absolute;left:0;top:2px;width:24px;height:24px;border-radius:50%;background:var(--status-info-surface);color:var(--status-info);font-size:12px;display:flex;align-items:center;justify-content:center;font-weight:500}
+.tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:4px;background:var(--muted);color:var(--muted-foreground);margin-right:6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0 20px}
+.mini{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:14px 16px}
+.mini b{display:block;font-weight:500;margin-bottom:4px}
+.mini span{font-size:12px;color:var(--muted-foreground);line-height:1.6}
+footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--border);font-size:12px;color:var(--muted-foreground)}
+@media(max-width:640px){.wrap{padding:24px 16px 48px}.toc ol{columns:1}h1{font-size:22px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>Agent Sandbox 到底隔离什么</h1>
+  <p class="sub">边界、实现机制与责任分工 —— 从「隔绝不了模型 I/O 与下游写操作」这个质疑出发</p>
+  <p class="meta">整理自《AI 时代双轴安全防御与 Agent 安全设计方案》B2 / B3 / B5 / B6 / Trust Boundary 章节 · 单文件自包含文档</p>
+</header>
+
+<div class="toc">
+  <div class="toc-t">目录</div>
+  <ol>
+    <li><a href="#s1">术语澄清：不是 air-gap</a></li>
+    <li><a href="#s2">隔绝什么：五类能力</a></li>
+    <li><a href="#s3">隔绝不了什么：责任分工</a></li>
+    <li><a href="#s4">沙箱真正防的攻击</a></li>
+    <li><a href="#s5">一次调用的机制链</a></li>
+    <li><a href="#s6">「硬件级」如何实现</a></li>
+    <li><a href="#s7">典型特征</a></li>
+    <li><a href="#s8">与普通 / 生产环境的区别</a></li>
+    <li><a href="#s9">常见应用场景</a></li>
+    <li><a href="#s10">结论与出处</a></li>
+  </ol>
+</div>
+
+<div class="callout">
+  <p class="lead"><b>一句话结论：</b>沙箱不是把 Agent 关起来，而是把「Agent 生成 / 驱动的那段不可信代码」关起来。它隔绝的不是信息流动，而是执行单元对宿主内核、文件系统、网络、凭证与资源的<b>能力</b>。</p>
+</div>
+
+<h2 id="s1">一、术语澄清：不是 air-gap，是「实体边界」</h2>
+
+<p>文档里 <code>the last physical boundary after policy bypass</code> 中的 <b>physical</b>，不是「物理隔离 / 拔网线 / 网闸」那个意思，而是相对<b>策略层</b>而言：由内核或硬件强制执行、不依赖模型和 Guardrails 判断的访问控制边界。它回答的是「Guardrails 被绕过之后还剩什么」，而不是「网络是否连通」。</p>
+
+<p>由此，三支柱各有落点，且失效模式不同：Guardrails 决定事故上限（同步 fail-closed），Sandbox 决定防线被绕过后还剩什么（实体边界，fail-closed），Observability 决定标定、Forensics 与修复速度（旁路 fail-open）。三者不互为替代 —— 把检测模型塞进同步链路、或用日志「事后拦」删库，正是两类典型架构事故。</p>
+
+<div class="callout warn">
+  <p>文档 B2 对 B 轴的本质判断：攻击者<b>借模型之手从内部发起动作</b>，且「输入」与「指令」使用同一种媒介（自然语言）。因此不能用「入口防火墙 + 特征规则」解决，必须做 <b>信息流控制 + 执行权限收敛 + 全链路证据</b>。沙箱只负责中间那段「执行权限收敛」。</p>
+</div>
+
+<h2 id="s2">二、隔绝什么：五类能力</h2>
+
+<p>隔绝对象全部落在「不可信代码 → 宿主」这条轴线上，共五类：</p>
+
+<div class="tablewrap">
+<table>
+  <thead><tr><th>隔绝对象</th><th>机制</th></tr></thead>
+  <tbody>
+    <tr><td>宿主内核的系统调用面</td><td>seccomp-bpf 白名单 / gVisor 用户态内核 / 独立 guest kernel</td></tr>
+    <tr><td>文件系统与设备</td><td>只读根 + 受限临时 overlay、无宿主挂载、无 <code>docker.sock</code>、非 root、丢弃 capabilities</td></tr>
+    <tr><td>网络出口</td><td>独立 netns、Egress Proxy 域名/方法/端口白名单、DNS 由代理解析、禁元数据与内网段</td></tr>
+    <tr><td>凭证持有</td><td>Credential Broker 在箱外签发，Single-use Token 经单次 tmpfs 注入（TTL ≤ 120s，绑定 intent_id + 参数摘要）</td></tr>
+    <tr><td>资源与时间</td><td>cgroups v2 限 CPU / 内存 / PID / IO + 墙钟超时强杀 + 即焚</td></tr>
+  </tbody>
+</table>
+</div>
+
+<figure>
+<svg viewBox="0 0 680 328" role="img" xmlns="http://www.w3.org/2000/svg">
+<title>Execution Cell 边界剖面：隔绝能力而非信息</title>
+<desc>箱外可信控制面负责模型 I/O 与下游写操作，边界上四道内核级闸门，箱内是一次性执行单元。</desc>
+<defs>
+  <marker id="arrowhead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke="var(--muted-foreground)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+</defs>
+<text class="th" x="40" y="34">边界剖面：隔绝的是「能力」，不是「信息」</text>
+<g class="c-blue">
+  <rect x="40" y="54" width="200" height="216" rx="12" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+  <text class="th" x="56" y="76" fill="var(--node-text)">箱外 · 可信控制面</text>
+</g>
+<rect class="box" x="56" y="88" width="168" height="42" rx="8"/>
+<text class="ts" x="66" y="109">Agent / Guardrails 策略</text>
+<rect class="box" x="56" y="140" width="168" height="42" rx="8"/>
+<text class="ts" x="66" y="161">LLM API · G1/G4 管</text>
+<rect class="box" x="56" y="192" width="168" height="42" rx="8"/>
+<text class="ts" x="66" y="213">下游系统 · G2/G3/B6 管</text>
+<text class="ts" x="56" y="256">模型输入输出不进箱</text>
+<g class="c-amber">
+  <rect x="252" y="54" width="116" height="216" rx="10" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+  <text class="ts" x="310" y="72" text-anchor="middle" fill="var(--node-text)">边界 · 内核强制</text>
+  <rect x="262" y="84" width="96" height="38" rx="6" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+  <text class="ts" x="310" y="103" text-anchor="middle" fill="var(--node-text)">seccomp / gVisor</text>
+  <rect x="262" y="130" width="96" height="38" rx="6" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+  <text class="ts" x="310" y="149" text-anchor="middle" fill="var(--node-text)">只读根 / 无挂载</text>
+  <rect x="262" y="176" width="96" height="38" rx="6" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+  <text class="ts" x="310" y="195" text-anchor="middle" fill="var(--node-text)">Egress 默认全拒</text>
+  <rect x="262" y="222" width="96" height="38" rx="6" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+  <text class="ts" x="310" y="241" text-anchor="middle" fill="var(--node-text)">Broker 单次令牌</text>
+</g>
+<rect class="box" x="380" y="54" width="260" height="216" rx="12"/>
+<text class="th" x="396" y="76">箱内 · Execution Cell</text>
+<text class="ts" x="396" y="104">模型生成的不可信代码 / 脚本</text>
+<text class="ts" x="396" y="128">无宿主内核访问面、无 docker.sock</text>
+<text class="ts" x="396" y="152">无环境变量密钥、非 root</text>
+<text class="ts" x="396" y="176">cgroups 五重上限 + 墙钟超时</text>
+<text class="ts" x="396" y="200">默认无网络、无宿主挂载</text>
+<text class="ts" x="396" y="232">执行完连箱一起销毁，不留状态</text>
+<text class="ts" x="40" y="292">沙箱隔绝：能调什么 syscall、读什么文件、连什么网、持有什么凭证、占用多少资源。</text>
+<text class="ts" x="40" y="310">隔绝不了的：模型收发什么文本、工具对下游系统造成什么业务后果。</text>
+</svg>
+<figcaption>图 1　Execution Cell 边界剖面：四道闸由内核或硬件强制，不依赖策略判断</figcaption>
+</figure>
+
+<h2 id="s3">三、隔绝不了什么：两个质疑与责任分工</h2>
+
+<p>「调用大模型，输入输出隔绝不了」「本地调用 tooling，如果 tooling 修改其他系统的数据，沙箱也控制不了」—— 这两个判断都成立，只是归属不同层：</p>
+
+<div class="tablewrap">
+<table>
+  <thead><tr><th>被质疑的通道</th><th>由谁负责</th></tr></thead>
+  <tbody>
+    <tr><td>调大模型的输入输出</td><td><code>G1 Input Guardrails</code>（注入/越狱检测、来源标签化、Context-Minimization）+ <code>G4 Output Guardrails</code>（PII/密钥泄露、危险代码、Schema 校验、下游转义）+ 带 trust label 的信息流控制</td></tr>
+    <tr><td>tooling 修改其他系统数据</td><td><code>G2 Tool Guardrails</code>（allowlist、参数 Schema、Intent Binding、OPA/Rego）+ <code>G3 HITL</code>（不可逆副作用前 interrupt + 冷静期）+ <code>B6 身份委托</code>（Dual-Subject Validation、Capability Token、资源层 ACL 防 Confused Deputy）</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>换句话说：沙箱既拦不住你给模型发什么，也撤不回已经发出去的写请求。它承诺的是另一件事 —— 哪怕这两层全被绕过、模型完全被劫持，攻击者也拿不到宿主凭证、碰不到宿主机内核、连不出去、打不垮机器，且一分钟后什么都不剩。</p>
+
+<h2 id="s4">四、沙箱真正防的攻击</h2>
+
+<p>防的不是业务语义错误，而是「模型被完全劫持后借工具之手打基础设施」。典型动作：</p>
+
+<div class="grid">
+  <div class="mini"><b>文件系统破坏</b><span><code>rm -rf</code> 宿主路径；利用挂载逃逸写宿主文件</span></div>
+  <div class="mini"><b>凭证窃取</b><span>读 <code>/proc/*/environ</code> 捞密钥；访问 <code>169.254.169.254</code> 拿云 IAM 临时凭证</span></div>
+  <div class="mini"><b>横向与逃逸</b><span>反弹 shell 连内网；通过 <code>docker.sock</code> 逃逸到宿主</span></div>
+  <div class="mini"><b>资源型 DoS</b><span>fork bomb 拖垮宿主机；无限循环占满 CPU / 内存</span></div>
+  <div class="mini"><b>隐蔽外传</b><span>DNS 隧道、异常外联把数据带出去</span></div>
+  <div class="mini"><b>内核漏洞利用</b><span>共享内核下利用内核 CVE 提权穿透容器</span></div>
+</div>
+
+<p>这些动作在内核 / 硬件层被判为<b>不可执行或不可外联</b>，与 Guardrails 写没写错、模型输出了什么无关 —— 这就是「防线被绕过后还剩什么」。</p>
+
+<h2 id="s5">五、一次调用的机制链</h2>
+
+<ol class="steps">
+  <li>Agent 在箱外（可信控制面）判定意图，Guardrails 做输入/工具/参数校验。</li>
+  <li>Credential Broker 二次校验策略，签发 <b>Single-use Token</b>：绑定 <code>intent_id</code> + tool + 参数摘要 + TTL ≤ 120s + 单次使用。</li>
+  <li>拉起一次性 <b>Execution Cell</b>：<code>runAsNonRoot</code>、<code>readOnlyRootFilesystem</code>、<code>drop: ALL</code>、<code>seccomp: RuntimeDefault</code>、<code>runtimeClassName: gvisor</code>（或 <code>kata</code>）。</li>
+  <li>令牌通过单次 <code>tmpfs</code> 挂载注入箱内，用后即焚；箱内不注入环境变量密钥、不挂载宿主密钥卷。</li>
+  <li>NetworkPolicy 默认全拒，仅允许到 <code>egress-proxy:3128</code>；DNS 由代理解析，禁元数据/内网段、防 DNS 重绑定。</li>
+  <li>执行并导出结构化快照（stdout / 退出码 / 资源用量），<b>不导出原始环境</b>，避免密钥进 trace。</li>
+  <li>销毁 Cell；命中逃逸特征则 eBPF 告警、熔断会话、撤销 Capability Token。</li>
+</ol>
+
+<pre><code>securityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities: {drop: ["ALL"]}
+  seccompProfile: {type: RuntimeDefault}   # 高风险档换成 gVisor RuntimeClass
+runtimeClassName: gvisor                  # 或 kata / firecracker 档
+resources:
+  limits: {cpu: "1", memory: "512Mi", ephemeral-storage: "256Mi"}
+activeDeadlineSeconds: 60                 # 墙钟硬上限
+# NetworkPolicy：默认全拒，仅允许到 egress-proxy 的 3128
+# Broker 签发的令牌通过单次挂载的 tmpfs 注入，TTL 120s，用后即焚</code></pre>
+
+<h2 id="s6">六、「物理 / 硬件级」怎么实现：内核距离</h2>
+
+<p>隔离强度由「不可信代码到宿主内核之间隔了几层」决定，按工具风险选档，不给低风险工具付高成本：</p>
+
+<figure>
+<svg viewBox="0 0 680 320" role="img" xmlns="http://www.w3.org/2000/svg">
+<title>隔离强度的内核距离与硬件边界</title>
+<desc>容器共享宿主内核，gVisor 插入用户态内核，微 VM 用独立 guest kernel 加硬件虚拟化边界。</desc>
+<defs>
+  <marker id="arrowhead2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke="var(--muted-foreground)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+</defs>
+<text class="th" x="40" y="34">「硬件级」硬在哪：逃逸要突破的层数</text>
+<text class="ts" x="40" y="80">L2 容器</text>
+<text class="ts" x="40" y="98">共享内核</text>
+<g class="c-blue"><rect x="160" y="62" width="120" height="48" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/><text class="ts" x="220" y="86" text-anchor="middle" dominant-baseline="central" fill="var(--node-text)">不可信代码</text></g>
+<g class="c-amber"><rect x="284" y="62" width="176" height="48" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/><text class="ts" x="372" y="86" text-anchor="middle" dominant-baseline="central" fill="var(--node-text)">namespace / seccomp</text></g>
+<rect class="box" x="464" y="62" width="176" height="48" rx="8"/>
+<text class="ts" x="552" y="86" text-anchor="middle" dominant-baseline="central" fill="var(--foreground)">宿主内核 · 共享</text>
+<text class="ts" x="40" y="160">L3 gVisor</text>
+<text class="ts" x="40" y="178">用户态内核</text>
+<g class="c-blue"><rect x="160" y="142" width="120" height="48" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/><text class="ts" x="220" y="166" text-anchor="middle" dominant-baseline="central" fill="var(--node-text)">不可信代码</text></g>
+<g class="c-amber"><rect x="284" y="142" width="176" height="48" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/><text class="ts" x="372" y="166" text-anchor="middle" dominant-baseline="central" fill="var(--node-text)">Sentry 用户态内核</text></g>
+<rect class="box" x="464" y="142" width="176" height="48" rx="8"/>
+<text class="ts" x="552" y="166" text-anchor="middle" dominant-baseline="central" fill="var(--foreground)">内核面收敛</text>
+<text class="ts" x="40" y="240">L4 微 VM</text>
+<text class="ts" x="40" y="258">硬件虚拟化</text>
+<g class="c-blue"><rect x="160" y="222" width="110" height="48" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/><text class="ts" x="215" y="246" text-anchor="middle" dominant-baseline="central" fill="var(--node-text)">不可信代码</text></g>
+<g class="c-amber"><rect x="274" y="222" width="146" height="48" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/><text class="ts" x="347" y="246" text-anchor="middle" dominant-baseline="central" fill="var(--node-text)">独立 guest kernel</text></g>
+<g class="c-amber"><rect x="424" y="222" width="116" height="48" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/><text class="ts" x="482" y="246" text-anchor="middle" dominant-baseline="central" fill="var(--node-text)">VT-x / IOMMU</text></g>
+<rect class="box" x="544" y="222" width="96" height="48" rx="8"/>
+<text class="ts" x="592" y="246" text-anchor="middle" dominant-baseline="central" fill="var(--foreground)">宿主</text>
+<text class="ts" x="40" y="296">L2 一个内核漏洞即可穿透；L4 的「隔」由硬件虚拟化保证，不再依赖策略约定。</text>
+</svg>
+<figcaption>图 2　逃逸需突破的层数：从内核软件强制到硬件虚拟化边界</figcaption>
+</figure>
+
+<div class="tablewrap">
+<table>
+  <thead><tr><th>档位</th><th>实现</th><th>适用与约束</th></tr></thead>
+  <tbody>
+    <tr><td>L1 进程 / 语言级</td><td>WASM/WASI、受限 DSL、Schema 严格校验；无文件系统、无网络</td><td>纯计算、格式化；连 OS 都不给，只有显式 import 的 capability</td></tr>
+    <tr><td>L2 容器 / 命名空间</td><td>seccomp / AppArmor、cgroups v2、非 root、只读根 + 临时 overlay</td><td>受控脚本、内容解析；<b>共享宿主内核</b>，隔离靠内核软件强制</td></tr>
+    <tr><td>L3 用户态内核</td><td>gVisor (runsc)、系统调用面收敛、独立网络命名空间</td><td>不可信代码执行；<b>任何可联网或可执行任意代码的工具不得低于 L3</b></td></tr>
+    <tr><td>L4 微 VM</td><td>Firecracker / Kata、硬件虚拟化边界、单任务单 VM、即焚</td><td>最高风险工具；逃逸需突破 VT-x / IOMMU 硬件边界</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2 id="s7">七、典型特征</h2>
+
+<ol>
+  <li><span class="tag">定位</span><b>实体边界而非策略层</b>：不依赖模型与 Guardrails，必须是内核级或硬件级隔离。</li>
+  <li><span class="tag">权限</span><b>能力最小化</b>：seccomp-bpf 系统调用白名单、<code>no_new_privileges</code>、非 root UID、丢弃 capabilities、只读根 + 大小受限的临时 overlay。</li>
+  <li><span class="tag">生命周期</span><b>即焚</b>：单次调用单 Execution Cell，结束即销毁，不复用、不留状态；输出经结构化校验才回灌上下文。</li>
+  <li><span class="tag">资源</span><b>五重硬上限</b>：cgroups v2 限 CPU/内存/PID/IO，加墙钟超时强杀。</li>
+  <li><span class="tag">凭证</span><b>凭证不进箱</b>：Broker 签发 Single-use Token，箱内无环境变量密钥、无宿主密钥卷；逃逸后凭据自动失效。</li>
+  <li><span class="tag">网络</span><b>出口默认全拒</b>：仅允许登记域名/方法/端口，禁元数据服务与内网段、防 DNS 重绑定，所有外联记 <code>sandbox.exec</code> 事件。</li>
+  <li><span class="tag">响应</span><b>逃逸防护与取证</b>：禁 <code>docker.sock</code>/宿主挂载/特权，eBPF 监控异常进程树；命中逃逸即熔断会话、撤销令牌，销毁前只导出结构化结果。</li>
+</ol>
+
+<div class="callout ok">
+  <p><b>硬约束一句话：</b>无宿主挂载 · 无特权 · 无长期凭证 · 默认无网络 · 每次新建即焚 · 五重资源上限 · 逃逸即熔断会话并撤销令牌。</p>
+</div>
+
+<h2 id="s8">八、与普通运行环境 / 生产环境的区别</h2>
+
+<div class="tablewrap">
+<table>
+  <thead><tr><th>维度</th><th>普通运行 / 生产环境</th><th>Agent Sandbox</th></tr></thead>
+  <tbody>
+    <tr><td>首要目标</td><td>稳定、可用、性能、SLO</td><td>收敛爆炸半径、可销毁、可证明</td></tr>
+    <tr><td>信任假设</td><td>代码经评审、默认可信</td><td>代码与参数由概率模型生成，默认不可信</td></tr>
+    <tr><td>凭证</td><td>长期密钥、环境变量、共享 IAM</td><td>无长期凭证，Broker 签发单次 scoped 令牌</td></tr>
+    <tr><td>网络</td><td>按需连内网、元数据服务、下游 API</td><td>默认全拒，仅白名单经 Egress Proxy</td></tr>
+    <tr><td>文件系统</td><td>可写、持久化、有状态</td><td>只读根 + 临时 overlay，非 root、无特权</td></tr>
+    <tr><td>生命周期</td><td>长驻复用、追求热启动</td><td>单次新建即焚、无状态，冷启动可接受</td></tr>
+    <tr><td>资源</td><td>弹性伸缩、按峰值规划</td><td>五重 cgroups 上限 + 墙钟硬超时</td></tr>
+    <tr><td>失败取向</td><td>fail-open（重试、降级保可用）</td><td>fail-closed（阻断优先，逃逸即熔断）</td></tr>
+    <tr><td>可观测</td><td>指标面向 SLO 与告警</td><td>决策证据 + 执行快照供 Forensics</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2 id="s9">九、常见应用场景</h2>
+
+<ul>
+  <li><b>工具 / 代码执行</b>：Agent 生成的 Python、SQL、shell、Playwright 脚本（含测试 runner）。</li>
+  <li><b>影子模式与灰度</b>：新 Guardrails 规则只记录不拦截时，写工具必须路由到沙箱或禁用 —— 《Agent Observability 企业级技术方案》明确点了这个雷。</li>
+  <li><b>不可信内容处理</b>：解析网页、邮件、PDF 附件、第三方插件 / MCP 工具（间接提示词注入高发区）。</li>
+  <li><b>评测与红队</b>：Evaluator / LLM-as-Judge 跑候选输出、对抗样本、逃逸测试；含「Guardrails 全绕过」兜底验证。</li>
+  <li><b>多租户与会话隔离</b>：每会话独立 Cell，防跨会话串扰与 Memory Poisoning 扩散。</li>
+  <li><b>高风险动作前置</b>：支付、删库、对外发信等不可逆副作用，在 HITL interrupt + 冷静期之外的沙箱预演。</li>
+</ul>
+
+<h2 id="s10">十、结论与出处</h2>
+
+<div class="callout">
+  <p><b>Guardrails 决定事故上限，Sandbox 决定防线被绕过后还剩什么，Observability 决定标定、Forensics 与修复速度</b> —— 三者不互为替代，且失效模式不同：前两者同步 fail-closed，后者异步 fail-open。</p>
+</div>
+
+<p>模型 I/O 属于<b>信息流控制</b>（G1/G4 + trust label），下游数据修改属于<b>执行权限与副作用治理</b>（G2/G3/B6 + 资源层 ACL）。沙箱是「策略失效之后」的最后一道实体边界，因此不能依赖模型、不能依赖 Guardrails，必须是内核级或硬件级边界。</p>
+
+<p class="meta">主要依据：<a href="../AI-Security/AI%E6%97%B6%E4%BB%A3%E5%8F%8C%E8%BD%B4%E5%AE%89%E5%85%A8%E9%98%B2%E5%BE%A1%E4%B8%8EAgent%E5%AE%89%E5%85%A8%E8%AE%BE%E8%AE%A1%E6%96%B9%E6%A1%88.html">AI 时代双轴安全防御与 Agent 安全设计方案</a>（B2 三支柱、B3 Guardrails、B5 Sandbox、B6 身份委托、Trust Boundary）、<a href="../AI-Agent/Agent%E5%8F%AF%E8%A7%82%E6%B5%8B%E6%80%A7%E4%BC%81%E4%B8%9A%E7%BA%A7%E6%8A%80%E6%9C%AF%E6%96%B9%E6%A1%88.html">Agent Observability 企业级技术方案</a>（影子模式隔离写操作）。</p>
+
+<footer>单文件自包含 HTML，无外部依赖 · 可直接浏览器打开或随仓库发布到 GitHub Pages</footer>
+
+</div>
+</body>
+</html>
