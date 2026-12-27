@@ -1,0 +1,1507 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 时代双轴安全防御与 Agent 安全设计方案 · Cyber Security × Agent Guardrails/Observability/Sandbox</title>
+<style>
+  :root{
+    --ink:#122033; --muted:#5b6b80; --line:#d7dee9; --bg:#f4f6fa;
+    --atk:#b3261e; --atk-bg:#fdecea; --atk-line:#f0b6b1;
+    --def:#0d7a5f; --def-bg:#e7f5ef; --def-line:#8fd0b8;
+    --core:#1f3a6e; --core-bg:#eaf0fa; --core-line:#a9c0e4;
+    --obs:#4a3fa8; --obs-bg:#f1eefc; --obs-line:#b8aeea;
+    --sand:#0e7490; --sand-bg:#e5f4f8; --sand-line:#93cfdd;
+    --warn:#b45309; --warn-bg:#fff4e0; --warn-line:#f0c27a;
+    --infra:#46566d; --infra-bg:#eef2f7; --infra-line:#c9d3e0;
+    --code:#0f1b2d;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+    line-height:1.7;padding:28px 16px 80px}
+  .page{max-width:1320px;margin:0 auto}
+  header.hero{margin-bottom:18px}
+  .hero h1{font-size:clamp(22px,3.2vw,34px);margin:0 0 8px;letter-spacing:.2px}
+  .hero .sub{color:var(--muted);font-size:14.5px;margin:0;max-width:1050px}
+  .hero .meta{margin-top:10px;font-size:12.5px;color:#7a8aa0}
+  .toc{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 22px}
+  .toc a{font-size:12.5px;text-decoration:none;color:var(--core);background:#fff;
+    border:1px solid var(--line);border-radius:999px;padding:6px 12px}
+  .toc a:hover{border-color:var(--core-line);background:var(--core-bg)}
+  .partbar{display:flex;align-items:center;gap:12px;margin:30px 0 16px;padding:12px 18px;border-radius:14px;color:#fff}
+  .partbar.a{background:linear-gradient(100deg,#8f211b,#b3261e 55%,#c85a3d)}
+  .partbar.b{background:linear-gradient(100deg,#16305c,#1f3a6e 55%,#4a3fa8)}
+  .partbar.c{background:linear-gradient(100deg,#0b5d48,#0d7a5f 55%,#0e7490)}
+  .partbar .pn{font-size:12px;letter-spacing:2px;opacity:.85}
+  .partbar .pt{font-size:18px;font-weight:700}
+  .partbar .pd{font-size:12.5px;margin-left:auto;opacity:.9;text-align:right}
+  .card{background:#fff;border:1px solid var(--line);border-radius:18px;
+    box-shadow:0 10px 30px rgba(18,32,51,.06);padding:18px 18px 20px;margin-bottom:22px}
+  .card-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px;justify-content:space-between;margin-bottom:10px}
+  .card-head h2{font-size:19px;margin:0}
+  .card-head h2 .num{color:#9aa9bd;font-weight:500;margin-right:8px;font-size:16px}
+  .card-head .hint{font-size:12px;color:var(--muted)}
+  h3{font-size:15.5px;margin:22px 0 8px}
+  h3:first-of-type{margin-top:6px}
+  h4{font-size:13.8px;margin:16px 0 6px;color:#2b3d56}
+  p{margin:8px 0}
+  .lead{font-size:14.5px;color:#33445c}
+  .diagram-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:12px;background:#fcfdff;border:1px solid #e8edf5}
+  svg.arch{display:block;width:100%;min-width:940px;height:auto}
+  svg.arch path{fill:none}
+  svg.arch text{paint-order:stroke;stroke:#fcfdff;stroke-width:2.2px;stroke-linejoin:round}
+  svg.arch text.halo{stroke-width:5px}
+  svg.arch .cap{letter-spacing:.15px}
+  .legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin:10px 4px 2px;font-size:12.5px;color:var(--muted)}
+  .legend i{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:6px;vertical-align:-1px}
+  .lg-atk{background:#b3261e}.lg-def{background:#0d7a5f}.lg-core{background:#1f3a6e}
+  .lg-obs{background:#4a3fa8}.lg-sand{background:#0e7490}.lg-warn{background:#b45309}.lg-infra{background:#46566d}
+  .note{font-size:12.5px;color:#7a8aa0;margin-top:10px}
+  .table-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:8px;border-radius:12px;border:1px solid #e6ecf4}
+  table{border-collapse:collapse;width:100%;min-width:880px;font-size:13.1px;background:#fff}
+  caption{text-align:left;font-size:12.5px;color:var(--muted);padding:8px 12px}
+  th,td{padding:9px 12px;border-bottom:1px solid #e6ecf4;vertical-align:top;text-align:left}
+  thead th{background:#f4f7fb;font-weight:600;font-size:12.8px;white-space:nowrap;border-bottom:1px solid var(--line)}
+  tbody tr:hover{background:#f8fafd}
+  td .tag{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11.2px;white-space:nowrap;border:1px solid}
+  .tg-atk{color:#b3261e;border-color:#f0b6b1;background:#fdecea}
+  .tg-def{color:#0d7a5f;border-color:#8fd0b8;background:#e7f5ef}
+  .tg-obs{color:#4a3fa8;border-color:#b8aeea;background:#f1eefc}
+  .tg-sand{color:#0e7490;border-color:#93cfdd;background:#e5f4f8}
+  .tg-warn{color:#b45309;border-color:#f0c27a;background:#fff4e0}
+  .tg-core{color:#1f3a6e;border-color:#a9c0e4;background:#eaf0fa}
+  .mono,.code-inline{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.2px}
+  .code-inline{background:#eef2f8;border:1px solid #e0e7f0;border-radius:5px;padding:1px 5px;color:#24406e}
+  pre{background:var(--code);color:#dce6f5;border-radius:12px;padding:14px 16px;overflow-x:auto;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.3px;line-height:1.65;margin:10px 0}
+  pre .c{color:#7e93b0}pre .k{color:#7fd1b9}pre .s{color:#e6c07b}pre .t{color:#c792ea}pre .r{color:#f39a94}
+  .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin:10px 0}
+  .grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin:10px 0}
+  .box{background:#f7f9fc;border:1px solid #e3e9f1;border-radius:12px;padding:11px 14px;font-size:13.2px}
+  .box b{display:block;font-size:13.6px;margin-bottom:3px;color:var(--ink)}
+  .box.a{background:var(--atk-bg);border-color:var(--atk-line)}
+  .box.g{background:var(--def-bg);border-color:var(--def-line)}
+  .box.o{background:var(--obs-bg);border-color:var(--obs-line)}
+  .box.s{background:var(--sand-bg);border-color:var(--sand-line)}
+  .box.w{background:var(--warn-bg);border-color:var(--warn-line)}
+  .box.c{background:var(--core-bg);border-color:var(--core-line)}
+  .callout{border-left:4px solid var(--core);background:#f2f6fd;border-radius:0 10px 10px 0;padding:10px 14px;margin:12px 0;font-size:13.5px}
+  .callout.warn{border-left-color:var(--warn);background:var(--warn-bg)}
+  .callout.atk{border-left-color:var(--atk);background:var(--atk-bg)}
+  .callout.def{border-left-color:var(--def);background:var(--def-bg)}
+  .callout b{color:var(--ink)}
+  .axiom{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin:12px 0}
+  .axiom div{border-radius:12px;padding:12px 14px;font-size:13.2px}
+  .steps{counter-reset:st;list-style:none;padding:0;margin:10px 0}
+  .steps li{counter-increment:st;position:relative;padding:9px 0 9px 42px;border-bottom:1px dashed #e3e9f1;font-size:13.4px}
+  .steps li:last-child{border-bottom:0}
+  .steps li::before{content:counter(st);position:absolute;left:0;top:9px;width:26px;height:26px;border-radius:50%;
+    background:var(--core-bg);border:1px solid var(--core-line);color:var(--core);font-size:12px;font-weight:700;
+    display:flex;align-items:center;justify-content:center}
+  .chk{list-style:none;padding:0;margin:8px 0;font-size:13.3px}
+  .chk li{padding:6px 0 6px 26px;position:relative;border-bottom:1px dashed #e8edf5}
+  .chk li:last-child{border-bottom:0}
+  .chk li::before{content:"□";position:absolute;left:4px;top:5px;color:var(--def);font-size:16px;font-weight:700}
+  .kv{font-size:13px;color:#33445c}
+  .kv b{color:var(--ink)}
+  .pill{display:inline-block;font-size:11.5px;padding:2px 9px;border-radius:999px;background:var(--infra-bg);
+    border:1px solid var(--infra-line);color:var(--infra);margin-right:6px}
+  footer.fin{font-size:12.5px;color:#7a8aa0;text-align:center;margin-top:26px}
+  @media (max-width:640px){body{padding:18px 10px 48px}.card{padding:14px 12px 16px;border-radius:14px}}
+</style>
+</head>
+<body>
+<div class="page">
+
+<!-- 全局 SVG defs：所有架构图共用箭头与阴影 -->
+<svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true"><defs>
+  <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#6b7a90"/></marker>
+  <marker id="arAtk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#b3261e"/></marker>
+  <marker id="arDef" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0d7a5f"/></marker>
+  <marker id="arCore" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#1f3a6e"/></marker>
+  <marker id="arObs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#4a3fa8"/></marker>
+  <marker id="arSand" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0e7490"/></marker>
+  <marker id="arWarn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#b45309"/></marker>
+  <filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#1b2a41" flood-opacity="0.12"/></filter>
+</defs></svg>
+
+<header class="hero">
+  <h1>AI 时代双轴安全防御与 Agent 安全设计方案</h1>
+  <p class="sub">轴一「防黑产借 AI 发起攻击」= 既有 Cyber Security 体系的能力升级；轴二「防使用 AI 过程本身出安全问题」= AI Agent 开发的全新 Attack Surface。本文给出两条轴在软件开发中可落地的预防与设计实现要点，Agent 侧围绕 <b>Guardrails / Observability / Sandbox</b> 三大支柱展开，并延伸至身份委托、供应链、Memory Poisoning、成本型 DoS、Evaluation Gate 等安全相关维度。</p>
+  <p class="meta">对齐：OWASP Top 10 for LLM Applications 2025 · OWASP Agentic Security Initiative · MITRE ATLAS / ATT&amp;CK · NIST AI RMF 1.0 / SSDF SP 800-218 / SP 800-207 Zero Trust · OpenTelemetry GenAI SemConv · SLSA / SBOM。承接工作区已有 LangGraph + Langfuse 自托管 + OTel 埋点体系。2026-12-27。</p>
+</header>
+
+<nav class="toc">
+  <a href="#s0">0 双轴模型与公理</a><a href="#term">◎ Terminology</a>
+  <a href="#a1">A1 AI 放大攻击矩阵</a><a href="#a2">A2 Defense in Depth 架构</a>
+  <a href="#a3">A3 六大防御域实现</a><a href="#a4">A4 反 Deepfake 核验流程</a>
+  <a href="#a5">A5 Secure SDLC / Purple Team</a><a href="#a6">A6 度量与验收</a>
+  <a href="#b1">B1 Agent 威胁模型</a><a href="#b2">B2 三支柱总架构</a>
+  <a href="#b3">B3 Guardrails</a><a href="#b4">B4 Observability</a>
+  <a href="#b5">B5 Sandbox</a><a href="#b6">B6 身份与委托</a>
+  <a href="#b7">B7 其他安全维度</a><a href="#b8">B8 评估与 Gate</a><a href="#b9">B9 硬约束</a>
+  <a href="#c1">C1 统一治理</a><a href="#c2">C2 路线图</a><a href="#c3">C3 SLO 与响应</a><a href="#c4">C4 参考规范</a>
+</nav>
+
+<!-- ============ 0 ============ -->
+<section class="card" id="s0">
+  <div class="card-head"><h2><span class="num">0</span>双轴威胁模型与设计公理</h2><span class="hint">图 1 · 双轴威胁全景与共用底座</span></div>
+  <p class="lead">AI 没有创造新的安全目标（机密性 / 完整性 / 可用性 / 身份真实性 / 不可抵赖），但<b>同时改变了攻击者与被测系统的成本结构</b>：一边把攻击成本压低一到两个数量级，一边给软件引入了"自然语言即指令""模型输出即执行输入"的全新不可信入口。因此不能只做一边，也不能用同一套手段做两边。</p>
+
+  <div class="diagram-wrap">
+  <svg class="arch" viewBox="0 0 1240 620" role="img" aria-label="双轴威胁模型：AI 作为攻击武器与 AI 作为被Attack Surface">
+    <!-- 中轴 -->
+    <rect x="16" y="16" width="1208" height="570" rx="22" fill="none" stroke="#b9c6d8" stroke-width="2" stroke-dasharray="8 6"/>
+    <text x="36" y="44" font-size="14" font-weight="700" fill="#46566d">企业软件系统 · 同一个生产环境，两种不同的信任假设</text>
+
+    <!-- 左：轴 A -->
+    <rect x="38" y="62" width="566" height="400" rx="18" fill="#fef8f7" stroke="#f0b6b1" stroke-width="2"/>
+    <text x="60" y="92" font-size="16" font-weight="700" fill="#b3261e">轴 A · AI as a Weapon（黑产借 AI 攻击既有系统）</text>
+    <text x="60" y="114" font-size="12.5" fill="#8b4b47">假设：外部流量不可信，攻击方拥有与防守方同级的模型能力</text>
+
+    <rect x="60" y="132" width="246" height="76" rx="12" fill="#fdecea" stroke="#f0b6b1" stroke-width="1.6" filter="url(#sh)"/>
+    <text x="183" y="157" text-anchor="middle" font-size="13.5" font-weight="700" fill="#b3261e">规模化 / 低成本化</text>
+    <text x="183" y="177" text-anchor="middle" font-size="11.6" fill="#8b4b47">自动侦察、漏洞挖掘、Credential Stuffing</text>
+    <text x="183" y="195" text-anchor="middle" font-size="11.6" fill="#8b4b47">攻击变体生成、绕过特征库</text>
+
+    <rect x="326" y="132" width="246" height="76" rx="12" fill="#fdecea" stroke="#f0b6b1" stroke-width="1.6" filter="url(#sh)"/>
+    <text x="449" y="157" text-anchor="middle" font-size="13.5" font-weight="700" fill="#b3261e">拟人化 / 高可信度</text>
+    <text x="449" y="177" text-anchor="middle" font-size="11.6" fill="#8b4b47">超个性化钓鱼、语音/视频 Deepfake</text>
+    <text x="449" y="195" text-anchor="middle" font-size="11.6" fill="#8b4b47">冒充领导 / 供应商 / 客服</text>
+
+    <rect x="60" y="224" width="246" height="76" rx="12" fill="#fdecea" stroke="#f0b6b1" stroke-width="1.6" filter="url(#sh)"/>
+    <text x="183" y="249" text-anchor="middle" font-size="13.5" font-weight="700" fill="#b3261e">自适应 / 多态化</text>
+    <text x="183" y="269" text-anchor="middle" font-size="11.6" fill="#8b4b47">每请求重编译载荷、多态恶意码</text>
+    <text x="183" y="287" text-anchor="middle" font-size="11.6" fill="#8b4b47">按防守反馈实时调整策略</text>
+
+    <rect x="326" y="224" width="246" height="76" rx="12" fill="#fdecea" stroke="#f0b6b1" stroke-width="1.6" filter="url(#sh)"/>
+    <text x="449" y="249" text-anchor="middle" font-size="13.5" font-weight="700" fill="#b3261e">编排化 / 自动化攻击链</text>
+    <text x="449" y="269" text-anchor="middle" font-size="11.6" fill="#8b4b47">LLM 驱动 recon→exploit→横向</text>
+    <text x="449" y="287" text-anchor="middle" font-size="11.6" fill="#8b4b47">7×24 无人值守尝试</text>
+
+    <rect x="60" y="324" width="512" height="112" rx="14" fill="#fff" stroke="#e6c4c1"/>
+    <text x="78" y="350" font-size="13.4" font-weight="700" fill="#8f211b">防守范式的被迫迁移</text>
+    <text x="78" y="374" font-size="12.4" fill="#5b6b80">特征/签名匹配（已知恶意） → <tspan font-weight="700" fill="#0d7a5f">身份 + 意图 + 行为 + 经济学</tspan></text>
+    <text x="78" y="396" font-size="12.4" fill="#5b6b80">"拦住这个请求" → <tspan font-weight="700" fill="#0d7a5f">"提高每次尝试的边际成本，并让异常在聚合层暴露"</tspan></text>
+    <text x="78" y="418" font-size="12.4" fill="#5b6b80">单点校验 → <tspan font-weight="700" fill="#0d7a5f">OOB Verification + Phishing-resistant MFA + 可回滚防线</tspan></text>
+
+    <!-- 右：轴 B -->
+    <rect x="628" y="62" width="574" height="400" rx="18" fill="#f7f9fd" stroke="#a9c0e4" stroke-width="2"/>
+    <text x="650" y="92" font-size="16" font-weight="700" fill="#1f3a6e">轴 B · AI as an Attack Surface（Agent 系统自身安全）</text>
+    <text x="650" y="114" font-size="12.5" fill="#47608f">假设：模型输出不可信，任何进入上下文的文本都可能是指令</text>
+
+    <rect x="650" y="132" width="250" height="76" rx="12" fill="#eaf0fa" stroke="#a9c0e4" stroke-width="1.6" filter="url(#sh)"/>
+    <text x="775" y="157" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1f3a6e">自然语言 = 新指令通道</text>
+    <text x="775" y="177" text-anchor="middle" font-size="11.6" fill="#47608f">直接/间接 Prompt Injection、越狱</text>
+    <text x="775" y="195" text-anchor="middle" font-size="11.6" fill="#47608f">工具返回、网页、邮件均可带毒</text>
+
+    <rect x="920" y="132" width="250" height="76" rx="12" fill="#eaf0fa" stroke="#a9c0e4" stroke-width="1.6" filter="url(#sh)"/>
+    <text x="1045" y="157" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1f3a6e">执行权 = 新的爆炸半径</text>
+    <text x="1045" y="177" text-anchor="middle" font-size="11.6" fill="#47608f">Excessive Agency / Tool Misuse</text>
+    <text x="1045" y="195" text-anchor="middle" font-size="11.6" fill="#47608f">Irreversible Side Effects：支付/删库/发信</text>
+
+    <rect x="650" y="224" width="250" height="76" rx="12" fill="#eaf0fa" stroke="#a9c0e4" stroke-width="1.6" filter="url(#sh)"/>
+    <text x="775" y="249" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1f3a6e">上下文 = 新的数据边界</text>
+    <text x="775" y="269" text-anchor="middle" font-size="11.6" fill="#47608f">RAG/Memory Poisoning、Unauthorized 检索</text>
+    <text x="775" y="287" text-anchor="middle" font-size="11.6" fill="#47608f">PII、密钥、System Prompt Leakage</text>
+
+    <rect x="920" y="224" width="250" height="76" rx="12" fill="#eaf0fa" stroke="#a9c0e4" stroke-width="1.6" filter="url(#sh)"/>
+    <text x="1045" y="249" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1f3a6e">供应链 = 新的信任根</text>
+    <text x="1045" y="269" text-anchor="middle" font-size="11.6" fill="#47608f">MCP/插件描述投毒、rug pull</text>
+    <text x="1045" y="287" text-anchor="middle" font-size="11.6" fill="#47608f">模型/数据集来源与签名</text>
+
+    <rect x="650" y="324" width="520" height="112" rx="14" fill="#fff" stroke="#c6d4ea"/>
+    <text x="668" y="350" font-size="13.4" font-weight="700" fill="#1f3a6e">三支柱（缺一不可，且不可互相替代）</text>
+    <text x="668" y="374" font-size="12.4" fill="#5b6b80"><tspan font-weight="700" fill="#0d7a5f">Guardrails</tspan>: sync / fail-closed · <tspan font-weight="700" fill="#4a3fa8">Observability</tspan>: async / fail-open</text>
+    <text x="668" y="396" font-size="12.4" fill="#5b6b80"><tspan font-weight="700" fill="#0e7490">Sandbox</tspan>: the last physical boundary after policy bypass</text>
+    <text x="668" y="418" font-size="12.4" fill="#5b6b80">Above: <tspan font-weight="700" fill="#1f3a6e">Identity &amp; Delegation Chain</tspan> · Below: <tspan font-weight="700" fill="#46566d">Evaluation Gate / IR / Audit</tspan></text>
+
+    <!-- 共用底座 -->
+    <rect x="38" y="482" width="1164" height="100" rx="16" fill="#eef2f7" stroke="#c9d3e0" stroke-width="1.8"/>
+    <text x="60" y="508" font-size="14" font-weight="700" fill="#46566d">共用治理底座（两条轴必须复用同一套，否则出现策略孤岛）</text>
+    <g font-size="12.3" fill="#33445c">
+      <rect x="60" y="520" width="172" height="44" rx="10" fill="#fff" stroke="#c9d3e0"/><text x="146" y="547" text-anchor="middle">统一身份 / Workload Identity</text>
+      <rect x="244" y="520" width="172" height="44" rx="10" fill="#fff" stroke="#c9d3e0"/><text x="330" y="547" text-anchor="middle">Policy-as-Code（OPA/Rego）</text>
+      <rect x="428" y="520" width="172" height="44" rx="10" fill="#fff" stroke="#c9d3e0"/><text x="514" y="547" text-anchor="middle">密钥与 Credential Broker</text>
+      <rect x="612" y="520" width="172" height="44" rx="10" fill="#fff" stroke="#c9d3e0"/><text x="698" y="547" text-anchor="middle">不可篡改审计 / Forensics</text>
+      <rect x="796" y="520" width="172" height="44" rx="10" fill="#fff" stroke="#c9d3e0"/><text x="882" y="547" text-anchor="middle">遥测与异常检测</text>
+      <rect x="980" y="520" width="200" height="44" rx="10" fill="#fff" stroke="#c9d3e0"/><text x="1080" y="547" text-anchor="middle">事件响应 / 熔断 / 回滚</text>
+    </g>
+    <path d="M321 462 L321 482" stroke="#6b7a90" stroke-width="1.6" marker-end="url(#ar)"/>
+    <path d="M915 462 L915 482" stroke="#6b7a90" stroke-width="1.6" marker-end="url(#ar)"/>
+    <text x="620" y="600" text-anchor="middle" font-size="12" fill="#7a8aa0">图 1　两条轴共用一个生产环境与一套治理底座，但检测信号、失效模式、SLO 完全不同</text>
+  </svg>
+  </div>
+  <div class="legend"><span><i class="lg-atk"></i>攻击能力放大（轴 A）</span><span><i class="lg-core"></i>新增 Attack Surface（轴 B）</span><span><i class="lg-def"></i>Guardrails / 防御</span><span><i class="lg-obs"></i>Observability</span><span><i class="lg-sand"></i>Sandbox</span><span><i class="lg-infra"></i>基础设施与治理</span></div>
+
+  <div class="axiom" style="margin-top:18px">
+    <div class="box a"><b>公理 1：攻击经济学改变</b>AI 让"每千次尝试的成本"趋近于零。因此防御目标从"识别恶意"变为"<b>让未授权尝试重新变贵</b>"：Phishing-resistant MFA、Out-of-Band Verification、意图级限流、动态挑战、成本放大。</div>
+    <div class="box c"><b>公理 2：上下文即不可信输入</b>凡进入模型上下文的内容（用户输入、RAG 文档、网页、邮件、工具返回、记忆）都必须当作<b>数据而非指令</b>。控制流与数据流必须分离，这是 Agent 安全的第一性原理。</div>
+    <div class="box g"><b>公理 3：能力决定爆炸半径</b>模型概率性输出 + 确定性执行权限 = 事故。权限不随意图收缩， Guardrails 写错只是时间问题。Least Privilege + Short-lived Credentials + Sandbox 是<b>不可协商</b>的兜底。</div>
+    <div class="box o"><b>公理 4：不可 Observability 即不可证明</b>没有 trace，就无法区分"拦住了注入"与"误拦了正常用户"，也无法事后 Forensics。每次 pass/block/rewrite 都要落成 span event（decision-as-evidence）。</div>
+  </div>
+  <div class="callout warn"><b>失效模式不对称（全文最重要的工程判断）：</b>Guardrails 与 Sandbox <b>fail-closed</b>，在 critical path 上可阻断；Observability <b>fail-open</b>、out-of-band，应用永不因 Observability 失败而失败。反过来做（把检测模型塞进同步链路、或用日志异步"事后拦"删库）是两类最常见的架构事故。</div>
+</section>
+
+<!-- ============ Terminology ============ -->
+<section class="card" id="term">
+  <div class="card-head"><h2><span class="num">◎</span>Terminology · 术语约定</h2><span class="hint">专有词汇统一使用英文原文，中文仅作释义</span></div>
+  <p class="lead">本文与全部架构图中，标准技术术语一律使用<b>英文原文</b>，避免中文译名带来的歧义（如"护栏 / 防护栏"、"带外核验 / 线外验证"、"混淆代理 / 困惑副手"等译法不统一）。括号内中文仅为释义，不作为正式名称。图中因空间有限使用业界通用缩写：<span class="code-inline">OOB</span> = Out-of-Band、<span class="code-inline">microVM</span>、<span class="code-inline">Gate</span>、<span class="code-inline">IR</span> = Incident Response。</p>
+  <div class="table-scroll">
+  <table style="min-width:760px">
+    <caption>表 0　核心术语对照（English · 中文释义 · 本文语境）</caption>
+    <thead><tr><th style="width:30%">English（正式名称）</th><th style="width:26%">中文释义</th><th style="width:44%">本文语境 / 出现位置</th></tr></thead>
+    <tbody>
+      <tr><td><b>Guardrails</b></td><td>护栏</td><td>同步 fail-closed 的策略节点 G1–G5；LangGraph 显式 node</td></tr>
+      <tr><td><b>Observability</b></td><td>可观测性</td><td>out-of-band / fail-open 的取证 Control Loop；OTel GenAI + Langfuse</td></tr>
+      <tr><td><b>Sandbox</b></td><td>沙箱</td><td>Isolation Tiers L1–L4；microVM / gVisor，凭证不进箱</td></tr>
+      <tr><td><b>Prompt Injection</b></td><td>提示词注入</td><td>Direct / Indirect Prompt Injection、多模态、跨会话劫持</td></tr>
+      <tr><td><b>Excessive Agency</b></td><td>过度代理权</td><td>工具权限过宽、autonomous loop 无终止条件</td></tr>
+      <tr><td><b>Confused Deputy</b></td><td>混淆代理</td><td>Agent 以服务账号高权限代用户越权访问</td></tr>
+      <tr><td><b>Capability Token</b></td><td>能力令牌</td><td>绑定 intent_id / 参数摘要 / TTL 的 Single-use Token</td></tr>
+      <tr><td><b>Workload Identity</b></td><td>工作负载身份</td><td>SPIFFE/SPIRE、Token Exchange / OBO、Delegation Chain</td></tr>
+      <tr><td><b>Policy-as-Code</b></td><td>策略即代码</td><td>OPA/Rego 单一策略源，版本化 / Canary / 回滚</td></tr>
+      <tr><td><b>Out-of-Band Verification</b></td><td>带外核验</td><td>图中缩写 OOB Verification / OOB Verify；高风险操作复述意图</td></tr>
+      <tr><td><b>Intent Binding / Intent Snapshot</b></td><td>意图绑定 / 意图快照</td><td>用户原始意图与执行参数绑定；HITL 审批内容由服务端生成</td></tr>
+      <tr><td><b>Taint Label / Taint Tracking</b></td><td>污点标签 / 污点追踪</td><td>Taint Flow、Trust Boundary，控制流与数据流分离</td></tr>
+      <tr><td><b>Trust Boundary / Control Loop</b></td><td>信任边界 / 控制回路</td><td>不可信 Context 边界；观测→标定→Gate→灰度闭环</td></tr>
+      <tr><td><b>Defense in Depth / Default Deny</b></td><td>纵深防御 / 默认拒绝</td><td>L1–L4 分层；Schema 白名单与 Least Privilege</td></tr>
+      <tr><td><b>Shadow Mode / Canary</b></td><td>影子模式 / 灰度</td><td>新规则只记录不拦截；按租户 / 会话比例放量</td></tr>
+      <tr><td><b>Egress Allowlist / Egress Proxy</b></td><td>出口白名单 / 出口代理</td><td>Egress Control、DNS 管控、Sandbox 外传防护</td></tr>
+      <tr><td><b>Irreversible Side Effects</b></td><td>不可逆副作用</td><td>支付 / 删库 / 对外发信 → HITL interrupt + 冷静期</td></tr>
+      <tr><td><b>Decision-as-Evidence</b></td><td>决策证据</td><td>每次 pass / block / rewrite 落成 span event</td></tr>
+      <tr><td><b>CI Gate / Evaluation Gate</b></td><td>门禁 / 评估门禁</td><td>Injection Success Rate、Unauthorized Rate 等阈值</td></tr>
+      <tr><td><b>Regression Suite / Red-team Dataset</b></td><td>回归集 / 红队用例集</td><td>线上攻击 trace 回灌；Purple Team 演练</td></tr>
+      <tr><td><b>Drift / Forensics / Gate Metrics</b></td><td>漂移 / 取证 / 门禁指标</td><td>拒答率漂移、Forensics Chain、Gate Metrics 与 SLO</td></tr>
+      <tr><td><b>Improper Output Handling / Unbounded Consumption</b></td><td>不安全的输出处理 / 无界消耗</td><td>OWASP LLM Top 10 威胁项；五重硬上限与熔断</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="callout"><b>约定：</b>架构图内的小框标签以简短英文为准（必要时用标准缩写）；正文与表格使用英文全称。中文仅用于描述性叙述与释义，不再作为术语名称。</div>
+</section>
+
+<!-- ==================== PART A ==================== -->
+<div class="partbar a" id="partA"><span class="pn">PART A</span><span class="pt">防「黑产借 AI 的攻击」</span><span class="pd">既有 Cyber Security 体系的 AI 化升级 · Defense in Depth / 身份 / 反自动化 / 供应链 / 检测响应</span></div>
+
+<!-- A1 -->
+<section class="card" id="a1">
+  <div class="card-head"><h2><span class="num">A1</span>威胁矩阵：AI 到底放大了什么</h2><span class="hint">表 1 · 攻击手法 → 防御失效原因 → 新设计</span></div>
+  <p class="lead">不要笼统地说"AI 让攻击更厉害"。逐项看攻击链上被改变的参数，才能对应到具体的设计改动。下表的"新防御设计"是 A2/A3 的索引。</p>
+  <div class="table-scroll">
+  <table>
+    <caption>表 1　AI 放大的攻击手法与对应防御设计（映射 MITRE ATT&amp;CK / ATLAS）</caption>
+    <thead><tr><th style="width:15%">攻击链环节</th><th style="width:24%">AI 带来的变化</th><th style="width:23%">原防御为何失效</th><th style="width:38%">软件开发中的新防御设计</th></tr></thead>
+    <tbody>
+      <tr><td><b>侦察 / 侦察自动化</b><br><span class="tag tg-atk">Recon</span></td><td>LLM 归并公开信息、自动测绘资产、从错误页/JS/仓库推断技术栈与端点，分钟级产出目标画像</td><td>依赖"资产不被发现"、靠扫描器特征库的 WAF 规则</td><td>资产与 Attack Surface 管理常态化；错误信息/响应头/前端 sourcemap 去泄露；把"被扫描"当作稳态，把预算放在认证与授权而非隐蔽性；Shadow API 自动发现与纳管</td></tr>
+      <tr><td><b>钓鱼 / 社工 / Deepfake</b><br><span class="tag tg-atk">Initial Access</span></td><td>超个性化文案（无语法破绽、贴合业务上下文）、语音克隆、实时视频换脸、冒充领导发起转账指令</td><td>基于"错别字/陌生域名/模板"的规则与用户安全意识培训；短信/OTP 可被实时中继</td><td><b>FIDO2 / Passkeys Phishing-resistant MFA</b>（凭据绑定 RP，中继无效）；高风险操作<b>带外回拨核验</b>；Deepfake 检测 + 内容凭证（C2PA）；交易意图二次确认与冷静期；设备/Behavioral Biometrics</td></tr>
+      <tr><td><b>凭证攻击 / Credential Stuffing</b><br><span class="tag tg-atk">Credential Access</span></td><td>模型按泄露库+目标站点规则生成高命中密码变体；自动识别并适配限流/验证码策略；分布式低噪声慢速 Credential Stuffing</td><td>IP 级频率限制、静态验证码、单一维度的失败次数阈值</td><td>意图级/身份级限流（按账号+设备+行为聚合，而非单 IP）；Credential Stuffing 情报（泄露库比对）；无密码化；失败信号的<b>全局聚合检测</b>与阶梯式挑战升级</td></tr>
+      <tr><td><b>漏洞挖掘 / 载荷生成</b><br><span class="tag tg-atk">Exploitation</span></td><td>自动读代码/补丁差异找 0day 线索；每请求生成不同编码的 Polymorphic Payload；自动构造绕过 WAF 的等价表达式</td><td>签名/正则/黑名单 WAF；靠"攻击者手工成本"支撑的窗口期</td><td>Default Deny 的输入校验（JSON Schema + 类型 + 长度 + 字符集白名单）；参数化查询/模板化输出；RASP 与运行时 eBPF 检测；<b>不依赖 WAF 作为唯一防线</b>；Virtual Patching 与快速回滚通道</td></tr>
+      <tr><td><b>恶意代码 / 免杀</b><br><span class="tag tg-atk">Execution</span></td><td>批量重编译/混淆，每次投递哈希都不同；自动生成针对 EDR 钩子的绕过</td><td>基于哈希/静态特征的 AV 与黑名单</td><td>行为检测（EDR/eBPF：异常子进程、敏感文件访问、外联）；Allowlist 与应用控制；Least Privilege + Sandbox Execution；内存/无文件攻击的遥测覆盖</td></tr>
+      <tr><td><b>自动化攻击编排</b><br><span class="tag tg-atk">C2 / Lateral</span></td><td>Agent 式攻击框架自主规划 recon→exploit→提权→横向→外传，7×24 自适应调整</td><td>按"人类节奏"设计的告警阈值与人工值守响应</td><td>把检测窗口从"单次事件"改为"跨会话行为链"；UEBA/序列异常；自动熔断与隔离（SOAR playbook）；限速与假数据/蜜标延缓</td></tr>
+      <tr><td><b>验证码 / Bot 绕过</b><br><span class="tag tg-warn">Defense Evasion</span></td><td>多模态模型解图形/逻辑验证码；无头浏览器 + 真人行为模拟；住宅代理池</td><td>CAPTCHA 作为唯一人机分界</td><td>TLS/JA4、HTTP/2 指纹、无头特征、Behavioral Biometrics、设备 attest；<b>私密挑战</b>与 proof-of-work 成本放大；按风险分级而非一刀切弹验证码</td></tr>
+      <tr><td><b>供应链 / 生态投毒</b><br><span class="tag tg-atk">Supply Chain</span></td><td>批量生成看似合理的包名/仓库/PR/issue；针对 AI 生态投毒（模型名、插件名、typosquatting、恶意 <span class="code-inline">pickle</span> 权重）</td><td>靠人工 review 名字与描述；依赖无固定版本与来源验证</td><td>包/制品/模型<b>来源签名与固定版本</b>（sigstore/cosign、SLSA、SBOM/AI-BOM）；私有代理仓库 + 准入扫描；反序列化禁用；CI 中锁文件与来源校验</td></tr>
+      <tr><td><b>数据爬取 / 模型窃取</b><br><span class="tag tg-warn">Collection</span></td><td>智能解析分页与接口、绕过简单反爬；用公开接口高保真蒸馏业务模型/知识库</td><td>一次性限流、静态 UA 规则</td><td>数据分级与最小返回字段；查询预算（每身份/会话可提取量）；响应水印与溯源；异常提取曲线的聚合检测；关键资产的字段级授权</td></tr>
+      <tr><td><b>内容滥用 / 欺诈</b><br><span class="tag tg-warn">Impact</span></td><td>批量造假评论/资质材料/发票/工单；自动填写与绕过 KYC 表单；生成逼真的退款申诉</td><td>规则引擎看单条内容"是否合理"</td><td>跨账号图谱关联（设备/支付/地址/行为簇）；内容生成痕迹与元数据校验；<b>群体级异常</b>而非单条真假；人工复核 + 可申诉闭环</td></tr>
+      <tr><td><b>成本型 / 资源耗尽</b><br><span class="tag tg-warn">Impact</span></td><td>用低成本请求触发高成本后端（大查询、导出、短信、邮件、模型推理）</td><td>按请求数限流，未计量资源维度</td><td>按<b>资源权重</b>的配额与预算（cost-based rate limiting）；单租户预算上限与降级；异步队列 + 排队隔离；熔断与优先级调度</td></tr>
+      <tr><td><b>对抗检测模型</b><br><span class="tag tg-atk">Defense Evasion</span></td><td>攻击者逆向/投毒防守侧的反欺诈与异常检测模型，制造"正常"分布或触发误报疲劳</td><td>把 ML 检测当作黑盒真理，无规则兜底、无 Drift 监控</td><td>检测模型<b>对抗鲁棒性</b>与版本化；规则 + 模型双轨、模型只做排序不做唯一判决；训练数据投毒防护；特征 Drift 与误报率监控；人工可覆写</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <h3>攻击链的形态变化（图 2）</h3>
+  <div class="diagram-wrap">
+  <svg class="arch" viewBox="0 0 1240 400" role="img" aria-label="AI 化攻击链与层层设防的实现流程图">
+    <text x="30" y="34" font-size="14" font-weight="700" fill="#46566d">图 2　从「线性人工攻击链」到「AI 自适应闭环」，以及每层要嵌入的阻断面</text>
+    <!-- 上行：传统链 -->
+    <text x="30" y="72" font-size="12.5" font-weight="700" fill="#7a8aa0">传统链（人工节奏、可预测）</text>
+    <g font-size="11.8">
+      <rect x="150" y="82" width="140" height="42" rx="10" fill="#eef2f7" stroke="#c9d3e0"/><text x="220" y="108" text-anchor="middle" fill="#46566d">侦察</text>
+      <rect x="320" y="82" width="140" height="42" rx="10" fill="#eef2f7" stroke="#c9d3e0"/><text x="390" y="108" text-anchor="middle" fill="#46566d">投递钓鱼</text>
+      <rect x="490" y="82" width="140" height="42" rx="10" fill="#eef2f7" stroke="#c9d3e0"/><text x="560" y="108" text-anchor="middle" fill="#46566d">获取凭据</text>
+      <rect x="660" y="82" width="140" height="42" rx="10" fill="#eef2f7" stroke="#c9d3e0"/><text x="730" y="108" text-anchor="middle" fill="#46566d">利用 / 提权</text>
+      <rect x="830" y="82" width="140" height="42" rx="10" fill="#eef2f7" stroke="#c9d3e0"/><text x="900" y="108" text-anchor="middle" fill="#46566d">横向移动</text>
+      <rect x="1000" y="82" width="140" height="42" rx="10" fill="#eef2f7" stroke="#c9d3e0"/><text x="1070" y="108" text-anchor="middle" fill="#46566d">外传 / 变现</text>
+    </g>
+    <g stroke="#9aa9bd" stroke-width="1.5" marker-end="url(#ar)">
+      <path d="M290 103 L318 103"/><path d="M460 103 L488 103"/><path d="M630 103 L658 103"/><path d="M800 103 L828 103"/><path d="M970 103 L998 103"/>
+    </g>
+    <!-- 下行：AI 闭环 -->
+    <text x="30" y="166" font-size="12.5" font-weight="700" fill="#b3261e">AI 化链（自适应闭环 · 高吞吐 · 低噪声 · 多态）</text>
+    <g font-size="11.8">
+      <rect x="150" y="178" width="140" height="52" rx="10" fill="#fdecea" stroke="#f0b6b1"/><text x="220" y="199" text-anchor="middle" font-weight="700" fill="#b3261e">自动侦察</text><text x="220" y="217" text-anchor="middle" fill="#8b4b47">资产测绘 / 栈推断</text>
+      <rect x="320" y="178" width="140" height="52" rx="10" fill="#fdecea" stroke="#f0b6b1"/><text x="390" y="199" text-anchor="middle" font-weight="700" fill="#b3261e">拟人投递</text><text x="390" y="217" text-anchor="middle" fill="#8b4b47">Deepfake / 超个性化</text>
+      <rect x="490" y="178" width="140" height="52" rx="10" fill="#fdecea" stroke="#f0b6b1"/><text x="560" y="199" text-anchor="middle" font-weight="700" fill="#b3261e">凭据/绕过</text><text x="560" y="217" text-anchor="middle" fill="#8b4b47">Credential Stuffing</text>
+      <rect x="660" y="178" width="140" height="52" rx="10" fill="#fdecea" stroke="#f0b6b1"/><text x="730" y="199" text-anchor="middle" font-weight="700" fill="#b3261e">多态利用</text><text x="730" y="217" text-anchor="middle" fill="#8b4b47">每请求重编译载荷</text>
+      <rect x="830" y="178" width="140" height="52" rx="10" fill="#fdecea" stroke="#f0b6b1"/><text x="900" y="199" text-anchor="middle" font-weight="700" fill="#b3261e">自主横向</text><text x="900" y="217" text-anchor="middle" fill="#8b4b47">LLM 编排下一步</text>
+      <rect x="1000" y="178" width="140" height="52" rx="10" fill="#fdecea" stroke="#f0b6b1"/><text x="1070" y="199" text-anchor="middle" font-weight="700" fill="#b3261e">外传 / 变现</text><text x="1070" y="217" text-anchor="middle" fill="#8b4b47">低速率分片</text>
+    </g>
+    <g stroke="#b3261e" stroke-width="1.7" marker-end="url(#arAtk)">
+      <path d="M290 204 L318 204"/><path d="M460 204 L488 204"/><path d="M630 204 L658 204"/><path d="M800 204 L828 204"/><path d="M970 204 L998 204"/>
+    </g>
+    <path d="M1070 236 C1070 252 220 252 220 236" fill="none" stroke="#b3261e" stroke-width="1.8" stroke-dasharray="6 5" marker-end="url(#arAtk)"/>
+    <text class="halo" x="645" y="272" text-anchor="middle" font-size="11.8" fill="#b3261e" font-weight="700">反馈回路：根据拦截结果实时改写下一步（防守规则被在线试探）</text>
+    <!-- 阻断面 -->
+    <text x="30" y="300" font-size="12.5" font-weight="700" fill="#0d7a5f">每层嵌入的阻断面（纵深，非单点）</text>
+    <g font-size="11.5">
+      <rect x="150" y="312" width="140" height="54" rx="10" fill="#e7f5ef" stroke="#8fd0b8"/><text x="220" y="333" text-anchor="middle" font-weight="700" fill="#0d7a5f">Attack Surface 收敛</text><text x="220" y="351" text-anchor="middle" fill="#3c6b5c">去泄露 / 影子 API 纳管</text>
+      <rect x="320" y="312" width="140" height="54" rx="10" fill="#e7f5ef" stroke="#8fd0b8"/><text x="390" y="333" text-anchor="middle" font-weight="700" fill="#0d7a5f">抗钓鱼身份</text><text x="390" y="351" text-anchor="middle" fill="#3c6b5c">Passkeys / OOB Verify</text>
+      <rect x="490" y="312" width="140" height="54" rx="10" fill="#e7f5ef" stroke="#8fd0b8"/><text x="560" y="333" text-anchor="middle" font-weight="700" fill="#0d7a5f">意图级限流</text><text x="560" y="351" text-anchor="middle" fill="#3c6b5c">行为指纹 / 成本放大</text>
+      <rect x="660" y="312" width="140" height="54" rx="10" fill="#e7f5ef" stroke="#8fd0b8"/><text x="730" y="333" text-anchor="middle" font-weight="700" fill="#0d7a5f">Default Deny 校验</text><text x="730" y="351" text-anchor="middle" fill="#3c6b5c">Schema / RASP / eBPF</text>
+      <rect x="830" y="312" width="140" height="54" rx="10" fill="#e7f5ef" stroke="#8fd0b8"/><text x="900" y="333" text-anchor="middle" font-weight="700" fill="#0d7a5f">Zero Trust 分段</text><text x="900" y="351" text-anchor="middle" fill="#3c6b5c">Workload Identity</text>
+      <rect x="1000" y="312" width="140" height="54" rx="10" fill="#e7f5ef" stroke="#8fd0b8"/><text x="1070" y="333" text-anchor="middle" font-weight="700" fill="#0d7a5f">Egress Control</text><text x="1070" y="351" text-anchor="middle" fill="#3c6b5c">DLP / 行为链告警</text>
+    </g>
+    <g stroke="#0d7a5f" stroke-width="1.6" stroke-dasharray="4 4" marker-end="url(#arDef)">
+      <path d="M220 312 L220 236"/><path d="M390 312 L390 236"/><path d="M560 312 L560 236"/><path d="M730 312 L730 236"/><path d="M900 312 L900 236"/><path d="M1070 312 L1070 236"/>
+    </g>
+  </svg>
+  </div>
+  <div class="callout atk"><b>关键结论：</b>AI 化攻击最危险的不是"更聪明的单次攻击"，而是<b>闭环反馈 + 边际成本趋零</b>。所以设计上要做两件事：① 把单点特征判断改成跨会话、跨账号、跨资源的<b>聚合信号</b>；② 引入让攻击者也要付代价的机制（抗钓鱼凭据、Out-of-Band Verification、PoW、意图级预算），而不是无限堆叠检测规则。</div>
+</section>
+
+<!-- A2 -->
+<section class="card" id="a2">
+  <div class="card-head"><h2><span class="num">A2</span>Defense in Depth 总体架构（Cyber Security 侧）</h2><span class="hint">图 3 · 分层架构图</span></div>
+  <p class="lead">沿用成熟的分层 Defense in Depth，但把"AI 攻击特征"作为横切能力注入每层：边缘做成本放大，身份做抗钓鱼与 Out-of-Band Verification，应用做 Default Deny 与运行时检测，数据做预算与水印，检测侧做行为链与对抗鲁棒性。</p>
+  <div class="diagram-wrap">
+  <svg class="arch" viewBox="0 0 1240 720" role="img" aria-label="AI 时代Defense in Depth分层架构图">
+    <rect x="14" y="14" width="1212" height="670" rx="22" fill="none" stroke="#b9c6d8" stroke-width="2" stroke-dasharray="8 6"/>
+    <text x="34" y="42" font-size="14" font-weight="700" fill="#46566d">生产环境 · 零 Trust Boundary（每跳都验身份与授权，不因"在内网"而放行）</text>
+
+    <!-- 攻击来源 -->
+    <rect x="36" y="58" width="240" height="86" rx="14" fill="#fdecea" stroke="#f0b6b1" stroke-width="1.8"/>
+    <text x="156" y="86" text-anchor="middle" font-size="14" font-weight="700" fill="#b3261e">AI 驱动的攻击流量</text>
+    <text x="156" y="107" text-anchor="middle" font-size="11.6" fill="#8b4b47">Proxy Pool / Headless / Polymorphic</text>
+    <text x="156" y="125" text-anchor="middle" font-size="11.6" fill="#8b4b47">Deepfake 社工 / 自动化编排框架</text>
+
+    <!-- 第1层 边缘 -->
+    <rect x="300" y="58" width="900" height="86" rx="14" fill="#e7f5ef" stroke="#8fd0b8" stroke-width="1.8"/>
+    <text x="318" y="82" font-size="13.2" font-weight="700" fill="#0d7a5f">L1　边缘 / 反自动化层：让尝试重新变贵</text>
+    <g font-size="11.5" fill="#3c6b5c">
+      <rect x="318" y="92" width="168" height="40" rx="9" fill="#fff" stroke="#b6dfcd"/><text x="402" y="116" text-anchor="middle">CDN / WAF（Virtual Patching）</text>
+      <rect x="496" y="92" width="168" height="40" rx="9" fill="#fff" stroke="#b6dfcd"/><text x="580" y="116" text-anchor="middle">JA4 / TLS / HTTP2 指纹</text>
+      <rect x="674" y="92" width="168" height="40" rx="9" fill="#fff" stroke="#b6dfcd"/><text x="758" y="116" text-anchor="middle">意图级 / 成本型限流</text>
+      <rect x="852" y="92" width="168" height="40" rx="9" fill="#fff" stroke="#b6dfcd"/><text x="936" y="116" text-anchor="middle">阶梯式挑战 / PoW</text>
+      <rect x="1030" y="92" width="152" height="40" rx="9" fill="#fff" stroke="#b6dfcd"/><text x="1106" y="116" text-anchor="middle">Bot 风险评分</text>
+    </g>
+    <path d="M276 100 L298 100" stroke="#b3261e" stroke-width="2" marker-end="url(#arAtk)"/>
+
+    <!-- 第2层 身份 -->
+    <rect x="300" y="160" width="900" height="86" rx="14" fill="#e7f5ef" stroke="#8fd0b8" stroke-width="1.8"/>
+    <text x="318" y="184" font-size="13.2" font-weight="700" fill="#0d7a5f">L2　身份 / 会话层：抗钓鱼与 Out-of-Band Verification</text>
+    <g font-size="11.5" fill="#3c6b5c">
+      <rect x="318" y="194" width="168" height="40" rx="9" fill="#fff" stroke="#b6dfcd"/><text x="402" y="218" text-anchor="middle">FIDO2 / Passkeys</text>
+      <rect x="496" y="194" width="168" height="40" rx="9" fill="#fff" stroke="#b6dfcd"/><text x="580" y="218" text-anchor="middle">设备绑定 / Attestation</text>
+      <rect x="674" y="194" width="168" height="40" rx="9" fill="#fff" stroke="#b6dfcd"/><text x="758" y="218" text-anchor="middle">Behavioral Biometrics / UEBA</text>
+      <rect x="852" y="194" width="168" height="40" rx="9" fill="#fff" stroke="#b6dfcd"/><text x="936" y="218" text-anchor="middle">Short-lived Token / DPoP</text>
+      <rect x="1030" y="194" width="152" height="40" rx="9" fill="#fff" stroke="#b6dfcd"/><text x="1106" y="218" text-anchor="middle">高风险带外回拨</text>
+    </g>
+    <path d="M750 144 L750 158" stroke="#0d7a5f" stroke-width="1.8" marker-end="url(#arDef)"/>
+
+    <!-- 第3层 应用 -->
+    <rect x="300" y="262" width="900" height="102" rx="14" fill="#eaf0fa" stroke="#a9c0e4" stroke-width="1.8"/>
+    <text x="318" y="286" font-size="13.2" font-weight="700" fill="#1f3a6e">L3　应用 / API 层：Default Deny + 运行时自保护</text>
+    <g font-size="11.5" fill="#47608f">
+      <rect x="318" y="296" width="168" height="40" rx="9" fill="#fff" stroke="#c6d4ea"/><text x="402" y="320" text-anchor="middle">Schema 白名单校验</text>
+      <rect x="496" y="296" width="168" height="40" rx="9" fill="#fff" stroke="#c6d4ea"/><text x="580" y="320" text-anchor="middle">参数化 / 输出编码</text>
+      <rect x="674" y="296" width="168" height="40" rx="9" fill="#fff" stroke="#c6d4ea"/><text x="758" y="320" text-anchor="middle">对象级授权 (BOLA 防护)</text>
+      <rect x="852" y="296" width="168" height="40" rx="9" fill="#fff" stroke="#c6d4ea"/><text x="936" y="320" text-anchor="middle">RASP / eBPF 运行时</text>
+      <rect x="1030" y="296" width="152" height="40" rx="9" fill="#fff" stroke="#c6d4ea"/><text x="1106" y="320" text-anchor="middle">幂等 / 配额 / 熔断</text>
+    </g>
+    <text x="318" y="353" font-size="11.4" fill="#47608f">AI 生成代码强制走同一套 Gate；供应商 SDK / 依赖经 SCA + 来源签名校验后才可引入</text>
+    <path d="M750 246 L750 260" stroke="#1f3a6e" stroke-width="1.8" marker-end="url(#arCore)"/>
+
+    <!-- 第4层 数据 -->
+    <rect x="300" y="380" width="900" height="86" rx="14" fill="#eaf0fa" stroke="#a9c0e4" stroke-width="1.8"/>
+    <text x="318" y="404" font-size="13.2" font-weight="700" fill="#1f3a6e">L4　数据 / 资产层：字段级授权与提取预算</text>
+    <g font-size="11.5" fill="#47608f">
+      <rect x="318" y="414" width="168" height="40" rx="9" fill="#fff" stroke="#c6d4ea"/><text x="402" y="438" text-anchor="middle">数据分级 / 最小字段</text>
+      <rect x="496" y="414" width="168" height="40" rx="9" fill="#fff" stroke="#c6d4ea"/><text x="580" y="438" text-anchor="middle">查询预算 / 导出审批</text>
+      <rect x="674" y="414" width="168" height="40" rx="9" fill="#fff" stroke="#c6d4ea"/><text x="758" y="438" text-anchor="middle">水印 / 内容凭证溯源</text>
+      <rect x="852" y="414" width="168" height="40" rx="9" fill="#fff" stroke="#c6d4ea"/><text x="936" y="438" text-anchor="middle">加密 / 密钥托管</text>
+      <rect x="1030" y="414" width="152" height="40" rx="9" fill="#fff" stroke="#c6d4ea"/><text x="1106" y="438" text-anchor="middle">Egress DLP / 外联白名单</text>
+    </g>
+    <path d="M750 364 L750 378" stroke="#1f3a6e" stroke-width="1.8" marker-end="url(#arCore)"/>
+
+    <!-- 横切：检测响应 -->
+    <rect x="36" y="160" width="240" height="306" rx="14" fill="#f1eefc" stroke="#b8aeea" stroke-width="1.8"/>
+    <text x="56" y="186" font-size="13.2" font-weight="700" fill="#4a3fa8">横切 · 检测与响应</text>
+    <g font-size="11.5" fill="#5b4d9e">
+      <rect x="52" y="198" width="208" height="40" rx="9" fill="#fff" stroke="#d3ccf1"/><text x="156" y="222" text-anchor="middle">跨会话行为链聚合</text>
+      <rect x="52" y="246" width="208" height="40" rx="9" fill="#fff" stroke="#d3ccf1"/><text x="156" y="270" text-anchor="middle">规则 + 模型双轨判决</text>
+      <rect x="52" y="294" width="208" height="40" rx="9" fill="#fff" stroke="#d3ccf1"/><text x="156" y="318" text-anchor="middle">检测模型 Drift / 投毒监控</text>
+      <rect x="52" y="342" width="208" height="40" rx="9" fill="#fff" stroke="#d3ccf1"/><text x="156" y="366" text-anchor="middle">SOAR 自动隔离 / 熔断</text>
+      <rect x="52" y="390" width="208" height="40" rx="9" fill="#fff" stroke="#d3ccf1"/><text x="156" y="414" text-anchor="middle">不可篡改审计 / Forensics</text>
+    </g>
+    <g stroke="#4a3fa8" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arObs)">
+      <path d="M276 200 L298 200"/><path d="M276 300 L298 300"/><path d="M276 420 L298 420"/>
+    </g>
+    <path d="M300 508 C280 540 200 540 156 468" fill="none" stroke="#4a3fa8" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arObs)"/>
+
+    <!-- 供应链 + 底座 -->
+    <rect x="36" y="486" width="1164" height="96" rx="14" fill="#fff4e0" stroke="#f0c27a" stroke-width="1.8"/>
+    <text x="56" y="512" font-size="13.2" font-weight="700" fill="#b45309">横切 · 供应链与工程底座（AI 让"看似合理的假包"成本归零，来源可信度必须机读）</text>
+    <g font-size="11.5" fill="#8a6427">
+      <rect x="56" y="522" width="204" height="44" rx="9" fill="#fff" stroke="#edcf9e"/><text x="158" y="548" text-anchor="middle">SBOM / AI-BOM + 锁文件</text>
+      <rect x="272" y="522" width="204" height="44" rx="9" fill="#fff" stroke="#edcf9e"/><text x="374" y="548" text-anchor="middle">sigstore / cosign 签名验签</text>
+      <rect x="488" y="522" width="204" height="44" rx="9" fill="#fff" stroke="#edcf9e"/><text x="590" y="548" text-anchor="middle">SAST / DAST / SCA / 密钥扫描</text>
+      <rect x="704" y="522" width="204" height="44" rx="9" fill="#fff" stroke="#edcf9e"/><text x="806" y="548" text-anchor="middle">CI Policy Gate / SLSA 级别</text>
+      <rect x="920" y="522" width="260" height="44" rx="9" fill="#fff" stroke="#edcf9e"/><text x="1050" y="548" text-anchor="middle">私有制品代理 + 准入扫描</text>
+    </g>
+
+    <rect x="36" y="600" width="1164" height="82" rx="14" fill="#eef2f7" stroke="#c9d3e0" stroke-width="1.8"/>
+    <text x="56" y="626" font-size="13.2" font-weight="700" fill="#46566d">治理与演练</text>
+    <g font-size="11.5" fill="#46566d">
+      <rect x="56" y="636" width="204" height="34" rx="9" fill="#fff" stroke="#c9d3e0"/><text x="158" y="657" text-anchor="middle">NIST AI RMF / SSDF 对齐</text>
+      <rect x="272" y="636" width="204" height="34" rx="9" fill="#fff" stroke="#c9d3e0"/><text x="374" y="657" text-anchor="middle">AI 辅助 Purple Team / Red Team 演练</text>
+      <rect x="488" y="636" width="204" height="34" rx="9" fill="#fff" stroke="#c9d3e0"/><text x="590" y="657" text-anchor="middle">威胁情报 (STIX/TAXII)</text>
+      <rect x="704" y="636" width="204" height="34" rx="9" fill="#fff" stroke="#c9d3e0"/><text x="806" y="657" text-anchor="middle">度量 / SLO / 复盘</text>
+      <rect x="920" y="636" width="260" height="34" rx="9" fill="#fff" stroke="#c9d3e0"/><text x="1050" y="657" text-anchor="middle">合规 / 事件上报 / 回滚预案</text>
+    </g>
+    <text x="620" y="700" text-anchor="middle" font-size="12" fill="#7a8aa0">图 3　绿=防御控制 · 蓝=应用与数据 · 紫=检测响应 · 橙=供应链底座 · 灰=治理</text>
+  </svg>
+  </div>
+  <div class="legend"><span><i class="lg-atk"></i>攻击流量</span><span><i class="lg-def"></i>防御控制层</span><span><i class="lg-core"></i>应用 / 数据</span><span><i class="lg-obs"></i>检测响应 / 审计</span><span><i class="lg-warn"></i>供应链 / 工程底座</span></div>
+  <div class="callout"><b>分层原则：</b>每层都要能<b>独立失效</b>且不给上层造成"已防护"的错觉。WAF 被绕过 ≠ 应用可以不校验；ML 检测被对抗 ≠ 没有规则兜底。层间传递的是<b>风险分与身份断言</b>（可信、由网关签名），而不是"通过/不通过"一个布尔值 —— 否则下游无法做分级挑战。</div>
+</section>
+
+<!-- A3 -->
+<section class="card" id="a3">
+  <div class="card-head"><h2><span class="num">A3</span>六大防御域的实现要点</h2><span class="hint">可直接转写为开发任务与 CR 检查项</span></div>
+
+  <h3>① 身份与反冒充：从"验密码"改为"验来源 + 验意图"</h3>
+  <div class="grid2">
+    <div class="box g"><b>FIDO2 / Passkeys 为默认</b>凭据与 RP（origin）密码学绑定，钓鱼站与实时中继拿不到可用断言。OTP / SMS 降级为低风险场景备用，且必须标记风险等级传递到下游。</div>
+    <div class="box g"><b>高风险操作 Out-of-Band Verification</b>转账、改收款账户、重置 MFA、导出全量数据、提权：用<b>预登记的独立通道</b>（回拨/已登录 App 推送）确认，核验内容必须复述"操作意图与关键参数"，不能只问"是否同意"。</div>
+    <div class="box g"><b>Deepfake 检测只做信号，不做判决</b>音视频活体、频域伪影、C2PA 内容凭证作为风险分输入；<b>组合</b>设备、地理位置、会话历史、行为节奏。单独依赖"Deepfake 检测模型"必然被对抗样本绕过。</div>
+    <div class="box g"><b>会话绑定与令牌加固</b>短期访问令牌 + DPoP（RFC 9449）或 mTLS 绑定，令牌被盗也无法换机重放；权限变更/异地登录触发重新认证与会话收缩。</div>
+  </div>
+  <pre><span class="c"># 风险分在网关注入并由网关签名，下游只验签名，不信任客户端自报</span>
+<span class="k">X-Risk-Assertion</span>: v=1; score=<span class="s">0.82</span>; signals=<span class="s">"new_device,voice_clone_suspected,geo_anomaly"</span>;
+                     subject=<span class="s">"usr_8f21"</span>; session=<span class="s">"sess_91ac"</span>; exp=<span class="s">1735300000</span>;
+                     sig=<span class="s">"&lt;gateway HMAC / JWT&gt;"</span>
+
+<span class="c"># 业务侧：Intent Binding —— 把"用户原始意图"与"实际执行参数"一起做二次确认</span>
+confirm(operation=<span class="s">"transfer"</span>, amount=<span class="s">"¥180000"</span>, to=<span class="s">"acct_****4471"</span>,
+        channel=<span class="s">"out_of_band_callback"</span>, ttl=<span class="s">120s</span>, cooldown=<span class="s">300s</span>)</pre>
+
+  <h3>② 反自动化与成本放大：限流维度必须升级</h3>
+  <p>AI 攻击使用住宅代理池 + 低速率分布式请求，<b>IP 维度限流基本失效</b>。实现上把限流键从 <span class="code-inline">ip</span> 换成"意图 + 身份 + 资源权重"的复合键，并在全局层做聚合计数。</p>
+  <div class="table-scroll">
+  <table>
+    <caption>表 2　限流设计从"请求数"到"成本与意图"</caption>
+    <thead><tr><th style="width:22%">限流维度</th><th style="width:30%">键 / 算法</th><th style="width:48%">实现要点</th></tr></thead>
+    <tbody>
+      <tr><td>身份级</td><td><span class="code-inline">subject + device_fp + action</span><br>滑动窗口 / 令牌桶</td><td>跨 IP 聚合；同一账号在不同代理出口的失败尝试合并计算；匿名请求按 Device Fingerprint 与 JA4 聚类</td></tr>
+      <tr><td>意图级</td><td><span class="code-inline">action_class</span> 单独配额</td><td>登录、改密、导出、发短信、支付各自独立预算；"合法但高频"的探测（如批量查订单状态）单独建模</td></tr>
+      <tr><td>资源权重</td><td>cost-based bucket</td><td>按后端实际成本给请求赋权（大查询=50、短信=20、普通读=1）；单租户/单会话预算上限 + 降级队列，防"低成本请求触发高成本后端"</td></tr>
+      <tr><td>全局聚合</td><td>Redis / 流处理窗口计数</td><td>检测"整体失败率上升但单点不超阈"的慢速 Credential Stuffing；按账号维度而非来源维度出告警</td></tr>
+      <tr><td>挑战阶梯</td><td>risk score → action</td><td>低分静默放行；中分 PoW / 静默挑战 / 延迟；高分 Out-of-Band Verification 或拒绝。<b>不把验证码当唯一分界</b>，且挑战结果必须回写风险画像形成闭环</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <pre><span class="c"># 挑战阶梯（配置化，避免硬编码在业务代码里）</span>
+<span class="k">risk_policy</span>:
+  - {score: <span class="s">"&lt;0.3"</span>,  action: allow}
+  - {score: <span class="s">"0.3~0.6"</span>, action: proof_of_work, difficulty: 4, silent: true}
+  - {score: <span class="s">"0.6~0.85"</span>, action: step_up_auth, methods: [passkey, device_attest]}
+  - {score: <span class="s">"&gt;0.85"</span>, action: out_of_band_verify, cool_down: 300}
+
+<span class="c"># 成本型配额：按权重扣减，而非按次数</span>
+<span class="k">COST</span> = {read: 1, search: 3, export: 50, sms: 20, inference: 30}
+budget(subject, window=<span class="s">"1h"</span>, cap=<span class="s">2000</span>)  <span class="c"># 超限进入降级队列，不直接 429 暴露阈值</span></pre>
+
+  <h3>③ 应用与 API 安全：Default Deny，不依赖特征库</h3>
+  <ul class="steps">
+    <li><b>Schema 优先</b>：所有入参走 JSON Schema / Protobuf，字段白名单、类型、长度、字符集、枚举严格校验；未知字段拒绝。Polymorphic Payload 绕过的本质是"服务端接受了本不该接受的等价表达"。</li>
+    <li><b>消除注入面</b>：参数化查询、ORM 安全用法、模板引擎自动转义、命令调用禁用 shell 拼接；文件路径走规范化 + 根目录白名单；URL 拉取走 SSRF 防护（DNS 重绑定校验、内网段拒绝、重定向限制）。</li>
+    <li><b>对象级与函数级授权</b>：每个资源访问都校验 <span class="code-inline">subject → object</span> 归属（BOLA/BFLA 是 API 时代最常见的高危项），不因"已登录"或"来自前端已隐藏的按钮"而放行。</li>
+    <li><b>运行时自保护</b>：RASP 埋在应用内看上下文（比 WAF 更难被编码绕过）；主机侧 eBPF（Falco/Tetragon 类）看进程树、文件访问、外联，覆盖无文件与内存攻击。</li>
+    <li><b>AI 生成代码同权</b>：Copilot / Agent 产出的代码必须走同一套 SAST、DAST、SCA、密钥扫描与人工 CR；<b>禁止"AI 写的就跳过评审"</b>，并要求 PR 标注 AI 辅助生成以便审计追溯。</li>
+    <li><b>错误信息去泄露</b>：统一错误响应，不返回堆栈、SQL、内部路径、依赖版本；前端禁 sourcemap 上线；响应头与 JS 里移除内部端点与调试开关。</li>
+  </ul>
+
+  <h3>④ 供应链与来源可信：把"看起来合理"改成"可机读验证"</h3>
+  <div class="grid2">
+    <div class="box w"><b>三份清单 + 两类签名</b>SBOM（CycloneDX/SPDX）、AI-BOM（模型/数据集/插件/提示词模板来源）、IaC 清单；制品与模型权重用 sigstore/cosign 验签，锁文件固定 digest 而非 tag。</div>
+    <div class="box w"><b>准入代理</b>私有制品代理仓库做唯一入口，新包进仓前做静态扫描、元数据/流行度/维护者异常检测（防 typosquatting）、反序列化风险扫描；CI 阻断"直接公网拉包"。</div>
+    <div class="box w"><b>模型资产特殊处理</b>禁用不受信 <span class="code-inline">pickle</span> / 任意反序列化，优先 safetensors；权重哈希与来源记录；第三方插件/工具描述纳入版本化与变更审批（也是 B 轴 MCP rug pull 的同一套机制）。</div>
+    <div class="box w"><b>构建完整性</b>SLSA 分级、可复现构建、构建环境隔离与 Least Privilege、in-toto 证明链；发布通道需双人审批与可回滚。</div>
+  </div>
+
+  <h3>⑤ 数据层：提取预算、水印与 Egress Control</h3>
+  <p>AI 让"把你的数据一点点爬走"变得经济可行。设计上：字段级授权 + 最小返回；对批量读取/导出设<b>累计预算与审批</b>；对敏感结构化数据做可追溯水印/蜜标以定位泄露源；对外联通道实行白名单 + DLP，配合"异常提取曲线"告警（正常用户与爬取的行为分布差异远大于单条请求差异）。</p>
+
+  <h3>⑥ 检测与响应：对抗鲁棒的双轨判决</h3>
+  <div class="grid3">
+    <div class="box o"><b>双轨判决</b>规则负责"必须拦/必须放"的确定性边界，ML 模型只负责风险排序与发现未知模式；模型输出不得作为唯一拒绝依据，避免被对抗样本直接操纵。</div>
+    <div class="box o"><b>行为链而非单点</b>把事件按 subject/device/会话图谱串成序列，检测跨小时、跨 IP、跨账号的攻击链；告警阈值按"人类响应节奏"重新标定，否则 AI 攻击会在人工介入前跑完全链。</div>
+    <div class="box o"><b>检测模型自身防护</b>训练集投毒防护与数据来源留痕、模型版本化与可回滚、特征 Drift/误报率监控、Shadow Mode 验证后再上线；防止对手用误报洪泛制造告警疲劳。</div>
+    <div class="box o"><b>自动遏制</b>SOAR playbook：会话吊销、令牌撤销、账号临时冻结、出口阻断、租户级熔断。动作要<b>可回滚且带审计</b>，避免自动化响应被诱导成自我 DoS。</div>
+    <div class="box o"><b>不可篡改 Forensics</b>认证/授权/高风险操作/策略变更写入 append-only 审计（WORM 或外部日志库），带 trace id 与主体身份，支撑事后复盘与合规举证。</div>
+    <div class="box o"><b>纵深演练</b>用 AI 攻击自己的预发环境（Purple Team），把成功率作为防御有效性的量化指标，而不是只看"漏洞数清零"。</div>
+  </div>
+  <div class="callout warn"><b>反模式：</b>把"用 AI 检测 AI 攻击"当作整体方案。检测模型是新 Attack Surface（可被投毒、对抗、窃取），必须与确定性规则、抗钓鱼身份、成本放大机制组合使用。<b>防守方引入的每个模型，都要按 B 轴的标准做 Guardrails 与 Sandbox。</b></div>
+</section>
+
+<!-- A4 -->
+<section class="card" id="a4">
+  <div class="card-head"><h2><span class="num">A4</span>实现图：反 Deepfake 的高风险交易核验流程</h2><span class="hint">图 4 · 流程 / 判定树实现图</span></div>
+  <p>这是"轴 A"最具代表性的新增流程：AI 语音/视频克隆攻破的是<b>人与人之间的信任</b>，不是任何软件漏洞。防线只能是流程设计与密码学身份。</p>
+  <div class="diagram-wrap">
+  <svg class="arch" viewBox="0 0 1240 470" role="img" aria-label="高风险交易的反DeepfakeOut-of-Band Verification流程图">
+    <text x="30" y="32" font-size="14" font-weight="700" fill="#46566d">图 4　高风险操作：Intent Binding + Out-of-Band Verification + 冷静期的判定流程</text>
+    <g font-size="12">
+      <rect x="30" y="56" width="180" height="54" rx="12" fill="#fdecea" stroke="#f0b6b1"/><text x="120" y="78" text-anchor="middle" font-weight="700" fill="#b3261e">请求到达</text><text x="120" y="97" text-anchor="middle" fill="#8b4b47">含 Deepfake 语音/视频/聊天指令</text>
+      <rect x="250" y="56" width="180" height="54" rx="12" fill="#eaf0fa" stroke="#a9c0e4"/><text x="340" y="78" text-anchor="middle" font-weight="700" fill="#1f3a6e">风险分计算</text><text x="340" y="97" text-anchor="middle" fill="#47608f">设备/行为/会话/内容凭证</text>
+      <path d="M210 83 L248 83" stroke="#6b7a90" stroke-width="1.7" marker-end="url(#ar)"/>
+
+      <polygon points="490,56 620,110 490,164 360,110" fill="#fff4e0" stroke="#f0c27a" stroke-width="1.8"/>
+      <text x="490" y="105" text-anchor="middle" font-size="12" font-weight="700" fill="#b45309">高风险操作？</text><text x="490" y="123" text-anchor="middle" font-size="11" fill="#8a6427">金额/权限/导出/改绑</text>
+      <path d="M430 83 L488 72" stroke="#1f3a6e" stroke-width="1.7" marker-end="url(#arCore)"/>
+
+      <rect x="680" y="52" width="240" height="56" rx="12" fill="#e7f5ef" stroke="#8fd0b8"/><text x="800" y="76" text-anchor="middle" font-weight="700" fill="#0d7a5f">常规路径：Passkey 静态认证</text><text x="800" y="95" text-anchor="middle" fill="#3c6b5c">凭据绑定 RP，钓鱼/中继无效</text>
+      <path d="M620 100 L678 88" stroke="#0d7a5f" stroke-width="1.7" marker-end="url(#arDef)"/><text x="646" y="88" font-size="10.5" fill="#0d7a5f">否</text>
+
+      <rect x="680" y="150" width="240" height="62" rx="12" fill="#e7f5ef" stroke="#8fd0b8"/><text x="800" y="174" text-anchor="middle" font-weight="700" fill="#0d7a5f">冻结操作 + Intent Snapshot</text><text x="800" y="193" text-anchor="middle" fill="#3c6b5c">记录操作/金额/收款方/来源会话</text>
+      <path d="M490 164 L490 181 L678 181" fill="none" stroke="#0d7a5f" stroke-width="1.8" marker-end="url(#arDef)"/><text x="500" y="176" font-size="10.5" fill="#0d7a5f">是</text>
+
+      <rect x="960" y="150" width="250" height="62" rx="12" fill="#e7f5ef" stroke="#8fd0b8"/><text x="1085" y="174" text-anchor="middle" font-weight="700" fill="#0d7a5f">带外通道复述确认</text><text x="1085" y="193" text-anchor="middle" fill="#3c6b5c">预登记号码回拨 / 已登录 App</text>
+      <path d="M920 181 L958 181" stroke="#0d7a5f" stroke-width="1.8" marker-end="url(#arDef)"/>
+
+      <polygon points="1085,238 1200,288 1085,338 970,288" fill="#fff4e0" stroke="#f0c27a" stroke-width="1.8"/>
+      <text x="1085" y="283" text-anchor="middle" font-size="12" font-weight="700" fill="#b45309">确认一致？</text><text x="1085" y="301" text-anchor="middle" font-size="11" fill="#8a6427">复述参数非"同意"二字</text>
+      <path d="M1085 212 L1085 236" stroke="#0d7a5f" stroke-width="1.8" marker-end="url(#arDef)"/>
+
+      <rect x="960" y="360" width="250" height="54" rx="12" fill="#fdecea" stroke="#f0b6b1"/><text x="1085" y="383" text-anchor="middle" font-weight="700" fill="#b3261e">拒绝 + 升优审计告警</text><text x="1085" y="401" text-anchor="middle" fill="#8b4b47">保留 Intent Snapshot 用于 Forensics</text>
+      <path d="M1085 338 L1085 358" stroke="#b3261e" stroke-width="1.8" marker-end="url(#arAtk)"/><text x="1092" y="352" font-size="10.5" fill="#b3261e">否</text>
+
+      <rect x="640" y="360" width="250" height="54" rx="12" fill="#e7f5ef" stroke="#8fd0b8"/><text x="765" y="383" text-anchor="middle" font-weight="700" fill="#0d7a5f">冷静期后执行 + 可撤销窗口</text><text x="765" y="401" text-anchor="middle" fill="#3c6b5c">幂等键 / 双人复核（超阈值）</text>
+      <path d="M970 288 L892 288 L892 386" fill="none" stroke="#0d7a5f" stroke-width="1.8" marker-end="url(#arDef)"/><text x="905" y="278" font-size="10.5" fill="#0d7a5f">是</text>
+
+      <rect x="330" y="360" width="250" height="54" rx="12" fill="#f1eefc" stroke="#b8aeea"/><text x="455" y="383" text-anchor="middle" font-weight="700" fill="#4a3fa8">审计落库（append-only）</text><text x="455" y="401" text-anchor="middle" fill="#5b4d9e">trace id / 风险分 / Decision-as-Evidence</text>
+      <path d="M640 387 L582 387" stroke="#4a3fa8" stroke-width="1.7" marker-end="url(#arObs)"/>
+    </g>
+    <text x="620" y="450" text-anchor="middle" font-size="12" fill="#7a8aa0">图 4　核心：确认消息必须复述"操作 + 关键参数"，且通道与发起会话物理隔离</text>
+  </svg>
+  </div>
+  <div class="callout def"><b>实现要点：</b>① 核验通道取自<b>账户预登记信息</b>，绝不能取自本次请求携带的联系方式；② 确认文案由服务端根据 Intent Snapshot 生成，客户端不可传；③ 冷静期与可撤销窗口把"不可逆"改造成"可追回"；④ 全程 Decision-as-Evidence 写入审计，与 B 轴的 decision-as-evidence 用同一套字段规范。</div>
+</section>
+
+<!-- A5 -->
+<section class="card" id="a5">
+  <div class="card-head"><h2><span class="num">A5</span>AI 时代的 Secure SDLC 与 Purple Team 演练</h2><span class="hint">图 5 · 研发流程实现图</span></div>
+  <p class="lead">软件开发流程本身也要改：一方面 AI 辅助编码改变了产出速度与缺陷形态，另一方面需要用 AI 攻击能力<b>主动验证</b>防御有效性。核心是把安全 Gate 做成机器可执行的策略，而不是评审会上的口头约定。</p>
+  <div class="diagram-wrap">
+  <svg class="arch" viewBox="0 0 1240 430" role="img" aria-label="AI 时代安全开发生命周期与Gate流程图">
+    <text x="30" y="32" font-size="14" font-weight="700" fill="#46566d">图 5　Secure SDLC：每个阶段的安全产物与 CI Gate（含 AI 辅助编码的额外治理）</text>
+    <g font-size="11.8">
+      <rect x="30" y="56" width="180" height="76" rx="12" fill="#eaf0fa" stroke="#a9c0e4"/><text x="120" y="80" text-anchor="middle" font-weight="700" fill="#1f3a6e">需求 / 威胁建模</text><text x="120" y="99" text-anchor="middle" fill="#47608f">STRIDE + AI 特有威胁</text><text x="120" y="117" text-anchor="middle" fill="#47608f">数据分级 / 滥用场景</text>
+      <rect x="238" y="56" width="180" height="76" rx="12" fill="#eaf0fa" stroke="#a9c0e4"/><text x="328" y="80" text-anchor="middle" font-weight="700" fill="#1f3a6e">设计 / 安全设计评审</text><text x="328" y="99" text-anchor="middle" fill="#47608f">Default Deny、Least Privilege</text><text x="328" y="117" text-anchor="middle" fill="#47608f">OOB Verify / Rollback</text>
+      <rect x="446" y="56" width="180" height="76" rx="12" fill="#eaf0fa" stroke="#a9c0e4"/><text x="536" y="80" text-anchor="middle" font-weight="700" fill="#1f3a6e">编码（含 AI 辅助）</text><text x="536" y="99" text-anchor="middle" fill="#47608f">PR 标注 AI 生成</text><text x="536" y="117" text-anchor="middle" fill="#47608f">强制人工 CR</text>
+      <rect x="654" y="56" width="180" height="76" rx="12" fill="#eaf0fa" stroke="#a9c0e4"/><text x="744" y="80" text-anchor="middle" font-weight="700" fill="#1f3a6e">构建 / 依赖准入</text><text x="744" y="99" text-anchor="middle" fill="#47608f">锁 digest / 验签</text><text x="744" y="117" text-anchor="middle" fill="#47608f">SBOM / AI-BOM 生成</text>
+      <rect x="862" y="56" width="180" height="76" rx="12" fill="#eaf0fa" stroke="#a9c0e4"/><text x="952" y="80" text-anchor="middle" font-weight="700" fill="#1f3a6e">测试 / 验证</text><text x="952" y="99" text-anchor="middle" fill="#47608f">SAST/DAST/SCA/密钥</text><text x="952" y="117" text-anchor="middle" fill="#47608f">对抗用例 / Purple Team</text>
+      <rect x="1070" y="56" width="140" height="76" rx="12" fill="#eaf0fa" stroke="#a9c0e4"/><text x="1140" y="80" text-anchor="middle" font-weight="700" fill="#1f3a6e">发布 / 运营</text><text x="1140" y="99" text-anchor="middle" fill="#47608f">灰度 / 可回滚</text><text x="1140" y="117" text-anchor="middle" fill="#47608f">监控 / 响应</text>
+    </g>
+    <g stroke="#1f3a6e" stroke-width="1.7" marker-end="url(#arCore)">
+      <path d="M210 94 L236 94"/><path d="M418 94 L444 94"/><path d="M626 94 L652 94"/><path d="M834 94 L860 94"/><path d="M1042 94 L1068 94"/>
+    </g>
+    <!-- Gate条 -->
+    <rect x="30" y="160" width="1180" height="60" rx="12" fill="#e7f5ef" stroke="#8fd0b8" stroke-width="1.8"/>
+    <text x="48" y="184" font-size="13" font-weight="700" fill="#0d7a5f">CI Policy Gate（Policy-as-Code · OPA/Rego · 不满足即阻断合并/发布）</text>
+    <g font-size="11.4" fill="#3c6b5c">
+      <rect x="48" y="192" width="212" height="22" rx="6" fill="#fff" stroke="#b6dfcd"/><text x="154" y="207" text-anchor="middle">无高危 SAST/SCA 告警</text>
+      <rect x="272" y="192" width="212" height="22" rx="6" fill="#fff" stroke="#b6dfcd"/><text x="378" y="207" text-anchor="middle">依赖来源验签通过</text>
+      <rect x="496" y="192" width="212" height="22" rx="6" fill="#fff" stroke="#b6dfcd"/><text x="602" y="207" text-anchor="middle">无明文密钥 / 违规权限</text>
+      <rect x="720" y="192" width="212" height="22" rx="6" fill="#fff" stroke="#b6dfcd"/><text x="826" y="207" text-anchor="middle">对抗用例通过率达标</text>
+      <rect x="944" y="192" width="248" height="22" rx="6" fill="#fff" stroke="#b6dfcd"/><text x="1068" y="207" text-anchor="middle">AI 生成代码已人工 CR</text>
+    </g>
+    <g stroke="#0d7a5f" stroke-width="1.4" stroke-dasharray="4 4"><path d="M536 132 L536 158"/><path d="M744 132 L744 158"/><path d="M952 132 L952 158"/></g>
+    <!-- Purple Team闭环 -->
+    <rect x="30" y="248" width="1180" height="96" rx="12" fill="#fdecea" stroke="#f0b6b1" stroke-width="1.8"/>
+    <text x="48" y="272" font-size="13" font-weight="700" fill="#b3261e">AI 辅助 Purple Team / Red Team（用攻击侧能力量化防守有效性）</text>
+    <g font-size="11.4" fill="#8b4b47">
+      <rect x="48" y="282" width="212" height="44" rx="9" fill="#fff" stroke="#f0c4c0"/><text x="154" y="300" text-anchor="middle">生成 Polymorphic Payload / 钓鱼变体</text><text x="154" y="317" text-anchor="middle">（预发环境，非生产）</text>
+      <rect x="272" y="282" width="212" height="44" rx="9" fill="#fff" stroke="#f0c4c0"/><text x="378" y="300" text-anchor="middle">自动化攻击链编排</text><text x="378" y="317" text-anchor="middle">模拟对手反馈回路</text>
+      <rect x="496" y="282" width="212" height="44" rx="9" fill="#fff" stroke="#f0c4c0"/><text x="602" y="300" text-anchor="middle">记录突破层数与耗时</text><text x="602" y="317" text-anchor="middle">不只看"是否被拦"</text>
+      <rect x="720" y="282" width="212" height="44" rx="9" fill="#fff" stroke="#f0c4c0"/><text x="826" y="300" text-anchor="middle">用例回灌为 Regression Suite</text><text x="826" y="317" text-anchor="middle">进 CI Gate，防复现</text>
+      <rect x="944" y="282" width="248" height="44" rx="9" fill="#fff" stroke="#f0c4c0"/><text x="1068" y="300" text-anchor="middle">检测模型对抗鲁棒性验证</text><text x="1068" y="317" text-anchor="middle">误报率 / Drift / 投毒</text>
+    </g>
+    <path d="M120 248 L120 222" stroke="#b3261e" stroke-width="1.6" marker-end="url(#arAtk)"/>
+    <path d="M1068 248 L1068 222" stroke="#b3261e" stroke-width="1.6" marker-end="url(#arAtk)"/>
+    <!-- 反馈 -->
+    <rect x="30" y="366" width="1180" height="44" rx="12" fill="#f1eefc" stroke="#b8aeea" stroke-width="1.8"/>
+    <text x="48" y="393" font-size="12.4" fill="#4a3fa8" font-weight="700">度量闭环：突破层数 ↑ · 平均检测时间 ↓ · 对抗用例回归通过率 ↑ · 误报率维持在区间内 → 驱动威胁建模更新与 Gate Threshold 调整</text>
+    <path d="M620 344 L620 364" stroke="#4a3fa8" stroke-width="1.7" marker-end="url(#arObs)"/>
+    <text x="620" y="425" text-anchor="middle" font-size="12" fill="#7a8aa0">图 5　安全产物随代码一起版本化；演练用例回灌成 Regression Suite，是让"AI 攻防"不退化成一次性活动的唯一办法</text>
+  </svg>
+  </div>
+  <h3>SDLC 阶段产物对照</h3>
+  <div class="table-scroll">
+  <table>
+    <caption>表 3　各阶段必须落盘的机读产物</caption>
+    <thead><tr><th style="width:16%">阶段</th><th style="width:42%">产物</th><th style="width:42%">Gate / 检查方式</th></tr></thead>
+    <tbody>
+      <tr><td>威胁建模</td><td>数据流图、Trust Boundary、滥用用例（含 AI 特有：注入、代理权、投毒、成本耗尽）</td><td>PR 模板强制关联；新增外部输入/工具/权限时触发重评</td></tr>
+      <tr><td>设计</td><td>授权矩阵、限流与配额规格、可回滚方案、审计字段定义</td><td>架构评审 checklist；Policy-as-Code 入库</td></tr>
+      <tr><td>编码</td><td>标注 AI 辅助生成的 PR、人工 CR 记录、密钥扫描结果</td><td>CR 不得由生成方自行批准；禁用"跳过 CI"</td></tr>
+      <tr><td>构建</td><td>SBOM / AI-BOM、制品签名、SLSA 证明、锁文件 digest</td><td>验签失败阻断；公网直连拉包阻断</td></tr>
+      <tr><td>测试</td><td>SAST/DAST/SCA/IaC/密钥扫描报告、对抗用例集与通过率</td><td>高危=0；对抗用例通过率不低于阈值（见 B8 同款 Gate）</td></tr>
+      <tr><td>发布运营</td><td>灰度批次、回滚预案、告警规则、审计追溯链</td><td>Canary 异常自动回滚；告警演练覆盖率</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<!-- A6 -->
+<section class="card" id="a6">
+  <div class="card-head"><h2><span class="num">A6</span>度量、SLO 与验收清单（轴 A）</h2><span class="hint">可验收才算落地</span></div>
+  <div class="table-scroll">
+  <table>
+    <caption>表 4　轴 A 的关键指标（指标要能反映"AI 化攻击"而不是"漏洞数量"）</caption>
+    <thead><tr><th style="width:26%">指标</th><th style="width:34%">定义</th><th style="width:40%">目标 / 触发动作</th></tr></thead>
+    <tbody>
+      <tr><td>Phishing-resistant MFA 覆盖率</td><td>高风险入口中 Passkey / FIDO2 占比</td><td>核心系统 100%；遗留 OTP 必须有 Out-of-Band Verification 补偿并列入迁移计划</td></tr>
+      <tr><td>突破层数 / 检测时间</td><td>Purple Team 演练中被攻破的防御层数、从首事件到告警的时间</td><td>突破层数不增长；MTTD 随自动化攻击提速而 down-shift，超阈值升级 SOAR 自动遏制</td></tr>
+      <tr><td>全局失败率异常</td><td>跨 IP 聚合的认证失败、挑战失败率</td><td>慢速 Credential Stuffing 检测；触发阶梯挑战与账号级保护，而非仅封 IP</td></tr>
+      <tr><td>成本配额命中率</td><td>按资源权重计算的预算触顶次数与降级行为</td><td>触顶先降级不硬拒，避免向攻击者暴露阈值</td></tr>
+      <tr><td>检测模型误报率 / Drift</td><td>规则+模型双轨下的人工复核结论与特征分布偏移</td><td>误报率超区间自动切 Shadow Mode 并告警；模型版本可一键回滚</td></tr>
+      <tr><td>供应链验签通过率</td><td>构建中验签 / SBOM 完整率</td><td>100%；任何未验签制品不得进入生产</td></tr>
+      <tr><td>审计可追溯率</td><td>高风险操作具备完整 Intent Snapshot 与 Decision-as-Evidence 的比例</td><td>100%，append-only 留存满足合规周期</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <h4>上线验收清单</h4>
+  <ul class="chk">
+    <li>所有高风险操作具备 Out-of-Band Verification + 冷静期 + 可撤销窗口，确认文案由服务端生成并复述关键参数。</li>
+    <li>限流键已升级为"身份 + 意图 + 资源权重"，并在全局层做跨 IP 聚合。</li>
+    <li>入参 Default Deny（Schema 白名单），对象级授权覆盖全部资源，错误响应不泄露内部信息。</li>
+    <li>AI 辅助生成代码走同一套 CI Gate 与人工 CR，PR 可追溯标注。</li>
+    <li>依赖/制品/模型来源验签、SBOM/AI-BOM、私有代理准入扫描全部就位。</li>
+    <li>检测为规则 + 模型双轨，模型有 Drift 监控、Shadow Mode 与回滚版本。</li>
+    <li>SOAR 遏制动作可回滚、有审计，且经过"被诱导自我 DoS"的对抗测试。</li>
+    <li>Purple Team 用例已回灌为 Regression Suite 并接入 CI，演练在预发环境执行且与生产隔离。</li>
+  </ul>
+</section>
+
+<!-- ==================== PART B ==================== -->
+<div class="partbar b" id="partB"><span class="pn">PART B</span><span class="pt">防「使用 AI 过程本身出安全问题」</span><span class="pd">AI Agent 开发安全 · Guardrails / Observability / Sandbox + 身份委托、供应链、Memory Poisoning、Evaluation Gate</span></div>
+
+<!-- B1 -->
+<section class="card" id="b1">
+  <div class="card-head"><h2><span class="num">B1</span>Agent 特有威胁模型与 Trust Boundary</h2><span class="hint">图 6 · Taint Flow 与 Trust Boundary 图 · 表 5 · 威胁清单</span></div>
+  <p class="lead">传统 Web 安全里，<b>不可信输入</b>是明确的（HTTP 参数、上传文件）。Agent 里不可信输入散落在<b>上下文的每一个角落</b>，而模型输出又直接驱动工具调用。这使得"输入校验"从入口问题变成<b>全链路的信息流控制问题</b>。</p>
+  <div class="diagram-wrap">
+  <svg class="arch" viewBox="0 0 1240 560" role="img" aria-label="Agent Trust Boundary与不可信数据流图">
+    <text x="30" y="32" font-size="14" font-weight="700" fill="#46566d">图 6　Agent 的 Trust Boundary：红色为不可信数据源，控制流必须与数据流分离</text>
+
+    <!-- 不可信输入区 -->
+    <rect x="28" y="52" width="300" height="424" rx="16" fill="#fef8f7" stroke="#f0b6b1" stroke-width="2"/>
+    <text x="48" y="78" font-size="13.6" font-weight="700" fill="#b3261e">不可信区 · Untrusted Context</text>
+    <text x="48" y="96" font-size="11.4" fill="#8b4b47">任何进入上下文的文本都可能携带指令</text>
+    <g font-size="11.6">
+      <rect x="46" y="108" width="262" height="46" rx="10" fill="#fdecea" stroke="#f0b6b1"/><text x="177" y="128" text-anchor="middle" font-weight="700" fill="#b3261e">User Prompt / Direct Prompt Injection</text><text x="177" y="145" text-anchor="middle" fill="#8b4b47">多语言、编码混淆、角色扮演</text>
+      <rect x="46" y="164" width="262" height="46" rx="10" fill="#fdecea" stroke="#f0b6b1"/><text x="177" y="184" text-anchor="middle" font-weight="700" fill="#b3261e">RAG 文档 / 知识库</text><text x="177" y="201" text-anchor="middle" fill="#8b4b47">文档内隐藏指令、嵌入层弱点</text>
+      <rect x="46" y="220" width="262" height="46" rx="10" fill="#fdecea" stroke="#f0b6b1"/><text x="177" y="240" text-anchor="middle" font-weight="700" fill="#b3261e">网页 / 邮件 / 工单 / 文件</text><text x="177" y="257" text-anchor="middle" fill="#8b4b47">Indirect Prompt Injection / Multimodal</text>
+      <rect x="46" y="276" width="262" height="46" rx="10" fill="#fdecea" stroke="#f0b6b1"/><text x="177" y="296" text-anchor="middle" font-weight="700" fill="#b3261e">工具返回值 / MCP 响应</text><text x="177" y="313" text-anchor="middle" fill="#8b4b47">工具描述投毒、rug pull、伪造结果</text>
+      <rect x="46" y="332" width="262" height="46" rx="10" fill="#fdecea" stroke="#f0b6b1"/><text x="177" y="352" text-anchor="middle" font-weight="700" fill="#b3261e">长期记忆 / 会话历史</text><text x="177" y="369" text-anchor="middle" fill="#8b4b47">Memory Poisoning、跨会话持久化劫持</text>
+      <rect x="46" y="388" width="262" height="46" rx="10" fill="#fdecea" stroke="#f0b6b1"/><text x="177" y="408" text-anchor="middle" font-weight="700" fill="#b3261e">子 Agent / 外部 Agent 消息</text><text x="177" y="425" text-anchor="middle" fill="#8b4b47">身份冒充、信任传递、级联放大</text>
+    </g>
+    <text x="177" y="460" text-anchor="middle" font-size="11.3" fill="#8b4b47">共同特征：内容可读 ≠ 内容可信</text>
+
+    <!-- 中间：净化与控制流 -->
+    <rect x="352" y="52" width="330" height="424" rx="16" fill="#e7f5ef" stroke="#8fd0b8" stroke-width="2"/>
+    <text x="372" y="78" font-size="13.6" font-weight="700" fill="#0d7a5f">净化与控制区 · Guardrails</text>
+    <text x="372" y="96" font-size="11.4" fill="#3c6b5c">fail-closed · 同步 · 在 critical path 上可 block</text>
+    <g font-size="11.6" fill="#3c6b5c">
+      <rect x="370" y="108" width="294" height="52" rx="10" fill="#fff" stroke="#b6dfcd"/><text x="517" y="129" text-anchor="middle" font-weight="700" fill="#0d7a5f">Input Guardrails + 内容标签化</text><text x="517" y="147" text-anchor="middle">来源标记 / Taint Label / 指令剥离</text>
+      <rect x="370" y="170" width="294" height="52" rx="10" fill="#fff" stroke="#b6dfcd"/><text x="517" y="191" text-anchor="middle" font-weight="700" fill="#0d7a5f">Context-Minimization</text><text x="517" y="209" text-anchor="middle">只把任务必需片段送入模型</text>
+      <rect x="370" y="232" width="294" height="52" rx="10" fill="#fff" stroke="#b6dfcd"/><text x="517" y="253" text-anchor="middle" font-weight="700" fill="#0d7a5f">工具调用策略引擎 (OPA/Rego)</text><text x="517" y="271" text-anchor="middle">参数 Schema 校验 / 权限 / Intent Binding</text>
+      <rect x="370" y="294" width="294" height="52" rx="10" fill="#fff" stroke="#b6dfcd"/><text x="517" y="315" text-anchor="middle" font-weight="700" fill="#0d7a5f">Output Guardrails / 结构化校验</text><text x="517" y="333" text-anchor="middle">PII / 密钥 / 危险代码 / 编码转义</text>
+      <rect x="370" y="356" width="294" height="52" rx="10" fill="#fff" stroke="#b6dfcd"/><text x="517" y="377" text-anchor="middle" font-weight="700" fill="#0d7a5f">HITL interrupt 审批门</text><text x="517" y="395" text-anchor="middle">Irreversible Side Effects 前暂停等待人工</text>
+      <rect x="370" y="418" width="294" height="44" rx="10" fill="#f1eefc" stroke="#b8aeea"/><text x="517" y="445" text-anchor="middle" font-weight="700" fill="#4a3fa8">每次决策写 span event（证据）</text>
+    </g>
+    <path d="M328 200 L368 200" stroke="#b3261e" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arAtk)"/>
+    <text x="348" y="190" text-anchor="middle" font-size="10.5" fill="#b3261e">数据流</text>
+
+    <!-- 右：可信区 -->
+    <rect x="706" y="52" width="506" height="424" rx="16" fill="#f7f9fd" stroke="#a9c0e4" stroke-width="2"/>
+    <text x="726" y="78" font-size="13.6" font-weight="700" fill="#1f3a6e">可信区 · Control Plane &amp; Execution</text>
+    <text x="726" y="96" font-size="11.4" fill="#47608f">确定性代码持有权限，模型只表达"想做什么"</text>
+
+    <rect x="726" y="108" width="466" height="70" rx="12" fill="#eaf0fa" stroke="#a9c0e4"/>
+    <text x="959" y="132" text-anchor="middle" font-size="13" font-weight="700" fill="#1f3a6e">LLM / Planner（不可信输出生成器）</text>
+    <text x="959" y="152" text-anchor="middle" font-size="11.5" fill="#47608f">产出 plan / tool_calls = 意图声明，不是授权凭证</text>
+    <text x="959" y="169" text-anchor="middle" font-size="11.5" fill="#47608f">模型输出一律视为"待校验的不可信输入"</text>
+    <path d="M664 200 L724 140" fill="none" stroke="#0d7a5f" stroke-width="2" marker-end="url(#arDef)"/>
+    <text x="690" y="186" font-size="10.5" fill="#0d7a5f">净化后上下文</text>
+
+    <rect x="726" y="194" width="466" height="106" rx="12" fill="#e5f4f8" stroke="#93cfdd" stroke-width="1.8"/>
+    <text x="744" y="218" font-size="13" font-weight="700" fill="#0e7490">Sandbox / 工具执行层（最后一道实体边界）</text>
+    <g font-size="11.3" fill="#276b7d">
+      <rect x="744" y="228" width="138" height="52" rx="9" fill="#fff" stroke="#b9dfe8"/><text x="813" y="249" text-anchor="middle">microVM / gVisor</text><text x="813" y="266" text-anchor="middle">内核隔离</text>
+      <rect x="892" y="228" width="138" height="52" rx="9" fill="#fff" stroke="#b9dfe8"/><text x="961" y="249" text-anchor="middle">seccomp / 配额</text><text x="961" y="266" text-anchor="middle">能力最小化</text>
+      <rect x="1040" y="228" width="134" height="52" rx="9" fill="#fff" stroke="#b9dfe8"/><text x="1107" y="249" text-anchor="middle">Egress Allowlist</text><text x="1107" y="266" text-anchor="middle">无凭证进箱</text>
+    </g>
+    <path d="M959 178 L959 192" stroke="#0e7490" stroke-width="2" marker-end="url(#arSand)"/>
+
+    <rect x="726" y="316" width="466" height="66" rx="12" fill="#f1eefc" stroke="#b8aeea"/>
+    <text x="959" y="340" text-anchor="middle" font-size="13" font-weight="700" fill="#4a3fa8">Observability / Forensics Control Loop（out-of-band · fail-open）</text>
+    <text x="959" y="360" text-anchor="middle" font-size="11.5" fill="#5b4d9e">OTel GenAI span · Langfuse 自托管 · 拒答率 Drift / 工具异常 / 成本异常</text>
+    <text x="959" y="376" text-anchor="middle" font-size="11.5" fill="#5b4d9e">脱敏后落库，凭据集中在 Collector，应用不持有密钥</text>
+
+    <rect x="726" y="398" width="466" height="62" rx="12" fill="#eef2f7" stroke="#c9d3e0"/>
+    <text x="959" y="421" text-anchor="middle" font-size="13" font-weight="700" fill="#46566d">身份 / Credential Broker · Capability Token · 审计</text>
+    <text x="959" y="441" text-anchor="middle" font-size="11.5" fill="#46566d">Workload Identity · Short-lived Tokens · No Credentials in Sandbox</text>
+    <g stroke="#4a3fa8" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arObs)">
+      <path d="M682 440 L724 344"/><path d="M1192 300 L1212 300 L1212 344 L1194 344"/>
+    </g>
+    <text x="690" y="462" font-size="10.6" fill="#4a3fa8">Decision-as-Evidence</text>
+
+    <text x="620" y="510" text-anchor="middle" font-size="12.4" font-weight="700" fill="#33445c">核心不变量：不可信内容只能作为「数据」进入上下文；任何「动作」必须由确定性代码按策略授权，并在 Sandbox 内执行。</text>
+    <text x="620" y="538" text-anchor="middle" font-size="12" fill="#7a8aa0">图 6　Taint Label 从左向右传递，工具调用需同时满足：策略允许 + Intent Binding + Sandbox 可执行 + 必要的人工审批</text>
+  </svg>
+  </div>
+
+  <h3>威胁清单与实现对策（对齐 OWASP LLM Top 10 / Agentic 威胁分类 / MITRE ATLAS）</h3>
+  <div class="table-scroll">
+  <table>
+    <caption>表 5　Agent 安全威胁 → 实现对策 → 归属支柱</caption>
+    <thead><tr><th style="width:20%">威胁</th><th style="width:32%">具体形态</th><th style="width:34%">实现对策</th><th style="width:14%">主责支柱</th></tr></thead>
+    <tbody>
+      <tr><td><b>Prompt Injection</b><br>LLM01 / T04</td><td>Direct Prompt Injection、Indirect Prompt Injection（网页/邮件/文档/工具返回）、多模态注入、编码混淆、多轮渐进式越狱、Goal Hijacking</td><td>Input Guardrails + 来源标签化/Taint Tracking；Context-Minimization；<b>控制流与数据流分离</b>（Action-Selector / Plan-Then-Execute / Dual-LLM / Code-Then-Execute 模式）；工具返回再经 Guardrails；系统提示词与用户内容物理分隔</td><td><span class="tag tg-def">Guardrails</span></td></tr>
+      <tr><td><b>Excessive Agency</b><br>LLM06 / T08</td><td>工具权限过宽、自动执行不可逆操作、autonomous loop 无终止条件、权限不随意图收缩</td><td>per-tool Least Privilege + Capability Token；高风险动作 HITL <span class="code-inline">interrupt</span>；循环步数/token/预算硬上限；策略引擎按"用户原始意图"限定可调用工具子集</td><td><span class="tag tg-def">Guardrails</span> <span class="tag tg-core">身份</span></td></tr>
+      <tr><td><b>敏感信息泄露</b><br>LLM02 / LLM07</td><td>System Prompt Leakage、PII / 密钥出现在输出或 trace、RAG 跨租户 Unauthorized 检索、日志/trace 成为新的泄露面</td><td>Output Guardrails + PII/密钥检测；检索层强制租户/ACL 过滤（不能靠 prompt 约束）；<b>Observability 侧脱敏与字段白名单</b>；密钥不进上下文、不进 Sandbox；分级采样</td><td><span class="tag tg-def">Guardrails</span> <span class="tag tg-obs">Observability</span></td></tr>
+      <tr><td><b>供应链 / 工具投毒</b><br>LLM03 / T02 / T12</td><td>MCP server / 插件描述投毒、工具 rug pull（上线后改描述）、typosquatting 工具名、恶意模型权重与数据集</td><td>工具注册表 allowlist + 版本/描述哈希固定与变更审批；schema 严格校验；描述文本同样视为不可信；模型/数据资产签名验签；Sandbox 内加载</td><td><span class="tag tg-warn">供应链</span> <span class="tag tg-sand">Sandbox</span></td></tr>
+      <tr><td><b>数据 / Memory Poisoning</b><br>LLM04 / T05 / T06</td><td>知识库文档投毒、嵌入层弱点、长期记忆写入恶意指令实现跨会话持久化劫持</td><td>入库内容审核与来源留痕；检索结果标签化；<b>记忆写入需经过策略与审批</b>，记忆读取视为不可信；定期重放 Red Team 用例检测持久化劫持</td><td><span class="tag tg-def">Guardrails</span> <span class="tag tg-obs">Observability</span></td></tr>
+      <tr><td><b>不安全输出处理</b><br>LLM05 / T03</td><td>模型产出被直接拼进 SQL / shell / HTML / 代码执行，形成 XSS、命令注入、RCE</td><td>结构化输出 + Schema 校验；<b>严禁把模型输出直接送进解释器</b>；模板化/参数化；代码执行一律进 Sandbox 并禁网或白名单</td><td><span class="tag tg-def">Guardrails</span> <span class="tag tg-sand">Sandbox</span></td></tr>
+      <tr><td><b>Confused Deputy / 身份冒充</b><br>T09</td><td>Agent 用自身高权限代用户执行 Unauthorized 操作；子 Agent 伪造身份；Delegation Chain 被放大；多 Agent 信任传递</td><td>Workload Identity（SPIFFE/SPIRE）+ 用户身份断言同时校验；OAuth Token Exchange / OBO 保持用户上下文；Capability Token 绑定意图、参数、有效期；跨 Agent 消息签名与验签</td><td><span class="tag tg-core">身份委托</span></td></tr>
+      <tr><td><b>Unbounded Consumption / 成本 DoS</b><br>LLM10 / T10</td><td>无限循环、超长上下文、递归子 Agent、昂贵工具反复调用导致 token/费用/资源耗尽</td><td>步数、深度、token、墙钟时间、费用五重硬上限；每会话预算与熔断；工具调用频率限制；降级到小模型或终止</td><td><span class="tag tg-def">Guardrails</span> <span class="tag tg-obs">Observability</span></td></tr>
+      <tr><td><b>错误信息 / 幻觉副作用</b><br>LLM09</td><td>幻觉导致错误业务动作、伪造工具结果、误导用户做出高风险决策</td><td>关键事实走可验证数据源与结构化返回；高风险结论强制引用与人工确认；trace 保留中间步骤以便归因</td><td><span class="tag tg-obs">Observability</span></td></tr>
+      <tr><td><b>Agent 间通信 / 级联</b><br>T07</td><td>子 Agent 之间传递注入内容导致扇出放大；消息无完整性保护</td><td>消息签名 + 来源标签 + 每跳重新 Guardrails；控制平面限制扇出深度与并发；跨 Agent 不隐式继承权限</td><td><span class="tag tg-def">Guardrails</span> <span class="tag tg-core">身份</span></td></tr>
+      <tr><td><b>Sandbox Escape / 侧信道</b></td><td>容器逃逸、内核漏洞、共享卷/宿主套接字、DNS 外传、时间/资源侧信道</td><td>microVM / gVisor 强隔离；seccomp/AppArmor/cgroups v2；只读根 + 临时 overlay；Egress Proxy 白名单；无宿主挂载、无特权、无凭证</td><td><span class="tag tg-sand">Sandbox</span></td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="callout atk"><b>与 A 轴的本质差异：</b>A 轴攻击者从<b>外部</b>进来，边界清晰；B 轴攻击者<b>借模型之手从内部发起动作</b>，且"输入"与"指令"使用同一种媒介（自然语言）。因此不能用"入口防火墙 + 特征规则"解决，必须做<b>信息流控制 + 执行权限收敛 + 全链路证据</b>。</div>
+</section>
+
+<!-- B2 -->
+<section class="card" id="b2">
+  <div class="card-head"><h2><span class="num">B2</span>三支柱总体架构</h2><span class="hint">图 7 · 分层架构图（承接已有 LangGraph + Langfuse 自托管体系）</span></div>
+  <p class="lead">Guardrails 决定事故上限，Sandbox 决定防线被绕过后还剩什么，Observability 决定标定、Forensics 与修复速度。三者<b>不互为替代</b>，且失效模式不同：前两者同步 fail-closed，后者异步 fail-open。</p>
+  <div class="diagram-wrap">
+  <svg class="arch" viewBox="0 0 1240 700" role="img" aria-label="Agent 三支柱总体架构图">
+    <rect x="14" y="14" width="1212" height="656" rx="22" fill="none" stroke="#b9c6d8" stroke-width="2" stroke-dasharray="8 6"/>
+    <text x="34" y="42" font-size="14" font-weight="700" fill="#46566d">Agent 运行时 · 三支柱 + 上下两层（身份委托 / Evaluation Gate）</text>
+
+    <!-- 入口 -->
+    <rect x="36" y="58" width="210" height="62" rx="12" fill="#eef2f7" stroke="#c9d3e0"/>
+    <text x="141" y="84" text-anchor="middle" font-size="13" font-weight="700" fill="#46566d">用户 / 上游系统</text>
+    <text x="141" y="103" text-anchor="middle" font-size="11.3" fill="#5b6b80">W3C traceparent 注入</text>
+
+    <!-- critical path 大框 -->
+    <rect x="268" y="52" width="620" height="472" rx="18" fill="#fbfcfe" stroke="#8fd0b8" stroke-width="2"/>
+    <text x="288" y="78" font-size="13.6" font-weight="700" fill="#0d7a5f">critical path · fail-closed（任一 Guardrails 失败即阻断）</text>
+
+    <g font-size="11.6">
+      <rect x="288" y="92" width="576" height="52" rx="11" fill="#e7f5ef" stroke="#8fd0b8"/><text x="576" y="113" text-anchor="middle" font-weight="700" fill="#0d7a5f">G1 Input Guardrails · 来源标签化 / Prompt Injection Detection / Context-Minimization</text><text x="576" y="131" text-anchor="middle" fill="#3c6b5c">规则 + 分类器 + LLM-as-judge，输出一律带 trust label</text>
+      <rect x="288" y="158" width="576" height="52" rx="11" fill="#eaf0fa" stroke="#a9c0e4"/><text x="576" y="179" text-anchor="middle" font-weight="700" fill="#1f3a6e">LangGraph Orchestrator（State / Checkpointer / interrupt）</text><text x="576" y="197" text-anchor="middle" fill="#47608f">每个 gate 是显式 node，可被条件边路由、可被 interrupt 复用</text>
+      <rect x="288" y="224" width="278" height="52" rx="11" fill="#eaf0fa" stroke="#a9c0e4"/><text x="427" y="245" text-anchor="middle" font-weight="700" fill="#1f3a6e">LLM / Planner node</text><text x="427" y="263" text-anchor="middle" fill="#47608f">产出 plan / tool_calls</text>
+      <rect x="586" y="224" width="278" height="52" rx="11" fill="#e7f5ef" stroke="#8fd0b8"/><text x="725" y="245" text-anchor="middle" font-weight="700" fill="#0d7a5f">G2 Tool Guardrails · OPA/Rego 策略</text><text x="725" y="263" text-anchor="middle" fill="#3c6b5c">Schema / 权限 / Intent Binding / 预算</text>
+      <rect x="288" y="290" width="278" height="52" rx="11" fill="#fff4e0" stroke="#f0c27a"/><text x="427" y="311" text-anchor="middle" font-weight="700" fill="#b45309">G3 HITL 审批门（interrupt）</text><text x="427" y="329" text-anchor="middle" fill="#8a6427">Irreversible Side Effects：支付/删/外发</text>
+      <rect x="586" y="290" width="278" height="52" rx="11" fill="#e5f4f8" stroke="#93cfdd"/><text x="725" y="311" text-anchor="middle" font-weight="700" fill="#0e7490">S1 工具执行 · Sandbox</text><text x="725" y="329" text-anchor="middle" fill="#276b7d">microVM / gVisor / Egress Allowlist</text>
+      <rect x="288" y="356" width="576" height="52" rx="11" fill="#e7f5ef" stroke="#8fd0b8"/><text x="576" y="377" text-anchor="middle" font-weight="700" fill="#0d7a5f">G4 Output Guardrails · PII/密钥/危险内容/结构校验</text><text x="576" y="395" text-anchor="middle" fill="#3c6b5c">转义与结构化输出后才允许进入下游系统</text>
+      <rect x="288" y="422" width="576" height="52" rx="11" fill="#eaf0fa" stroke="#a9c0e4"/><text x="576" y="443" text-anchor="middle" font-weight="700" fill="#1f3a6e">响应 / AG-UI event stream</text><text x="576" y="461" text-anchor="middle" fill="#47608f">threadId / runId 与 trace id 对齐</text>
+    </g>
+    <g stroke="#0d7a5f" stroke-width="1.8" marker-end="url(#arDef)">
+      <path d="M576 144 L576 156"/><path d="M427 210 L427 222"/><path d="M725 210 L725 222"/>
+      <path d="M566 250 L584 250"/><path d="M427 276 L427 288"/><path d="M725 276 L725 288"/>
+      <path d="M566 316 L584 316"/><path d="M576 342 L576 354"/><path d="M576 408 L576 420"/>
+    </g>
+    <path d="M246 89 L286 108" stroke="#6b7a90" stroke-width="1.8" marker-end="url(#ar)"/>
+
+    <!-- 身份层 -->
+    <rect x="36" y="140" width="210" height="188" rx="14" fill="#eef2f7" stroke="#c9d3e0"/>
+    <text x="56" y="164" font-size="12.8" font-weight="700" fill="#46566d">身份与委托（横切）</text>
+    <g font-size="11.2" fill="#46566d">
+      <rect x="52" y="176" width="178" height="34" rx="8" fill="#fff" stroke="#c9d3e0"/><text x="141" y="197" text-anchor="middle">Workload Identity / SPIFFE</text>
+      <rect x="52" y="216" width="178" height="34" rx="8" fill="#fff" stroke="#c9d3e0"/><text x="141" y="237" text-anchor="middle">用户身份断言 / OBO</text>
+      <rect x="52" y="256" width="178" height="34" rx="8" fill="#fff" stroke="#c9d3e0"/><text x="141" y="277" text-anchor="middle">Capability Token</text>
+    </g>
+    <g stroke="#46566d" stroke-width="1.4" stroke-dasharray="4 4" marker-end="url(#ar)">
+      <path d="M246 190 L286 240"/><path d="M246 273 L286 300"/>
+    </g>
+
+    <!-- Sandbox 侧栏 -->
+    <rect x="910" y="52" width="296" height="300" rx="16" fill="#e5f4f8" stroke="#93cfdd" stroke-width="2"/>
+    <text x="930" y="78" font-size="13.2" font-weight="700" fill="#0e7490">Sandbox 支柱 · 隔离剖面</text>
+    <g font-size="11.3" fill="#276b7d">
+      <rect x="928" y="90" width="260" height="38" rx="9" fill="#fff" stroke="#b9dfe8"/><text x="1058" y="113" text-anchor="middle">Firecracker / Kata / gVisor 内核隔离</text>
+      <rect x="928" y="134" width="260" height="38" rx="9" fill="#fff" stroke="#b9dfe8"/><text x="1058" y="157" text-anchor="middle">seccomp / AppArmor / Landlock</text>
+      <rect x="928" y="178" width="260" height="38" rx="9" fill="#fff" stroke="#b9dfe8"/><text x="1058" y="201" text-anchor="middle">只读根 + 临时 overlay + cgroups v2</text>
+      <rect x="928" y="222" width="260" height="38" rx="9" fill="#fff" stroke="#b9dfe8"/><text x="1058" y="245" text-anchor="middle">Egress Proxy 白名单 / DNS 管控</text>
+      <rect x="928" y="266" width="260" height="38" rx="9" fill="#fff" stroke="#b9dfe8"/><text x="1058" y="289" text-anchor="middle">Credential Broker（凭证不进箱）</text>
+      <rect x="928" y="310" width="260" height="34" rx="9" fill="#fff" stroke="#b9dfe8"/><text x="1058" y="331" text-anchor="middle">超时 / 资源配额 / 自动销毁</text>
+    </g>
+    <path d="M864 316 L908 316" stroke="#0e7490" stroke-width="1.8" marker-end="url(#arSand)"/>
+
+    <!-- Observability 大框 -->
+    <rect x="36" y="540" width="1170" height="128" rx="18" fill="#f6f4fd" stroke="#b8aeea" stroke-width="2"/>
+    <text x="56" y="566" font-size="13.6" font-weight="700" fill="#3b2f8f">observability plane · out-of-band · fail-open（应用永不因 Observability 失败而失败）</text>
+    <g font-size="11.3" fill="#5b4d9e">
+      <rect x="56" y="578" width="214" height="42" rx="9" fill="#fff" stroke="#d3ccf1"/><text x="163" y="595" text-anchor="middle">OTel GenAI SemConv 埋点</text><text x="163" y="612" text-anchor="middle">gen_ai.* / span events</text>
+      <rect x="282" y="578" width="214" height="42" rx="9" fill="#fff" stroke="#d3ccf1"/><text x="389" y="595" text-anchor="middle">OTel Collector（脱敏/采样）</text><text x="389" y="612" text-anchor="middle">凭据只在此处</text>
+      <rect x="508" y="578" width="214" height="42" rx="9" fill="#fff" stroke="#d3ccf1"/><text x="615" y="595" text-anchor="middle">Langfuse 自托管（VPC 内）</text><text x="615" y="612" text-anchor="middle">Traces / Scores / Datasets</text>
+      <rect x="734" y="578" width="214" height="42" rx="9" fill="#fff" stroke="#d3ccf1"/><text x="841" y="595" text-anchor="middle">安全信号与告警</text><text x="841" y="612" text-anchor="middle">拒答率 / 工具异常 / 成本</text>
+      <rect x="960" y="578" width="226" height="42" rx="9" fill="#fff" stroke="#d3ccf1"/><text x="1073" y="595" text-anchor="middle">Forensics / Regression Dataset / Gate</text><text x="1073" y="612" text-anchor="middle">回灌 CI Red Team 用例</text>
+    </g>
+    <g stroke="#4a3fa8" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arObs)">
+      <path d="M576 474 L576 538"/><path d="M725 342 L880 342 L880 538 L1073 538"/>
+    </g>
+    <text x="576" y="530" text-anchor="middle" font-size="10.8" fill="#4a3fa8">decision-as-evidence：每次 pass/block/rewrite 落 span event</text>
+
+    <!-- 评估底座 -->
+    <rect x="910" y="368" width="296" height="156" rx="16" fill="#fff4e0" stroke="#f0c27a" stroke-width="1.8"/>
+    <text x="930" y="394" font-size="13.2" font-weight="700" fill="#b45309">评估与 Gate（事前 + 事后）</text>
+    <g font-size="11.3" fill="#8a6427">
+      <rect x="928" y="406" width="260" height="34" rx="9" fill="#fff" stroke="#edcf9e"/><text x="1058" y="427" text-anchor="middle">Red-team Dataset / Injection Success Rate</text>
+      <rect x="928" y="446" width="260" height="34" rx="9" fill="#fff" stroke="#edcf9e"/><text x="1058" y="467" text-anchor="middle">CI Gate：Unauthorized Rate / 拒答率</text>
+      <rect x="928" y="486" width="260" height="34" rx="9" fill="#fff" stroke="#edcf9e"/><text x="1058" y="507" text-anchor="middle">Canary / 策略灰度 / 回滚</text>
+    </g>
+    <text x="620" y="688" text-anchor="middle" font-size="12" fill="#7a8aa0">图 7　绿=Guardrails · 蓝=Agent 核心 · 青=Sandbox · 紫=Observability · 橙=Evaluation Gate · 灰=身份与治理</text>
+  </svg>
+  </div>
+  <div class="legend"><span><i class="lg-def"></i>Guardrails（同步 fail-closed）</span><span><i class="lg-core"></i>Agent 核心</span><span><i class="lg-sand"></i>Sandbox</span><span><i class="lg-obs"></i>Observability（异步 fail-open）</span><span><i class="lg-warn"></i>评估 / 审批</span><span><i class="lg-infra"></i>身份 / 基础设施</span></div>
+  <div class="callout warn"><b>Hard Exception（不可回收副作用）：</b>删库、支付、对外发邮件/消息，Observability 再快也只是"更快知道钱没了"。Agent 一旦拿到写权限或对外通道，<b>Tool Guardrails + HITL + Output Guardrails 必须与最小 Instrumentation 同批上线</b>，不得先裸奔 Observability 再补 Guardrails。这与工作区既有方案的设计公理一致。</div>
+</section>
+
+<!-- B3 -->
+<section class="card" id="b3">
+  <div class="card-head"><h2><span class="num">B3</span>Guardrails：分层实现要点</h2><span class="hint">图 8 · 请求流水线检查点实现图</span></div>
+  <p class="lead">Guardrails 不是"在系统提示词里写一句不要做坏事"。它是<b>确定性代码中的策略节点</b>：规则/分类器/结构化校验/策略引擎的组合，必须可 fail-closed、可审计、可灰度、可回滚。</p>
+
+  <h3>五类 Guardrails 及其职责</h3>
+  <div class="grid3">
+    <div class="box g"><b>G1 Input Guardrails</b>注入/越狱检测（规则 + 分类器 + LLM-as-judge）、来源标签化、Context-Minimization、长度与编码规范化、多模态内容检测。输出带 trust label 进入编排。</div>
+    <div class="box g"><b>G2 Tool Guardrails</b>最关键的一层：工具 allowlist、参数 JSON Schema 严格校验、per-tool 权限、Intent Binding、预算与频率限制、策略引擎（OPA/Rego）判决、危险参数静态检查（路径/SQL/URL/命令）。</div>
+    <div class="box g"><b>G3 执行闸门 / HITL</b>Irreversible Side Effects 前 <span class="code-inline">interrupt()</span> 暂停，人工审批通过 <span class="code-inline">Command(resume)</span> 继续；审批内容与 Intent Snapshot 绑定，超时自动拒绝。</div>
+    <div class="box g"><b>G4 Output Guardrails</b>PII/密钥/System Prompt Leakage 检测、危险代码与链接检测、结构化输出 Schema 校验、下游转义（HTML/SQL/shell）、引用与事实一致性检查。</div>
+    <div class="box g"><b>G5 Runtime / Behavior Guardrails</b>循环步数、递归深度、token、墙钟、费用五重上限；工具返回再净化；目标 Drift 检测；异常模式触发熔断与降级。</div>
+  </div>
+
+  <h3>一次请求的完整检查流水线（图 8）</h3>
+  <div class="diagram-wrap">
+  <svg class="arch" viewBox="0 0 1240 480" role="img" aria-label="Agent 请求安全检查流水线与失败分支实现图">
+    <text x="30" y="32" font-size="14" font-weight="700" fill="#46566d">图 8　检查点顺序、失败分支与证据落点（紫色虚线 = Observability，永不参与阻断）</text>
+    <!-- 主链 -->
+    <g font-size="11.6">
+      <rect x="28" y="60" width="132" height="58" rx="11" fill="#eef2f7" stroke="#c9d3e0"/><text x="94" y="83" text-anchor="middle" font-weight="700" fill="#46566d">请求入口</text><text x="94" y="101" text-anchor="middle" fill="#5b6b80">身份 + traceparent</text>
+      <rect x="184" y="60" width="132" height="58" rx="11" fill="#e7f5ef" stroke="#8fd0b8"/><text x="250" y="83" text-anchor="middle" font-weight="700" fill="#0d7a5f">G1 Input Guardrails</text><text x="250" y="101" text-anchor="middle" fill="#3c6b5c">注入 / 标签化</text>
+      <rect x="340" y="60" width="132" height="58" rx="11" fill="#eaf0fa" stroke="#a9c0e4"/><text x="406" y="83" text-anchor="middle" font-weight="700" fill="#1f3a6e">LLM 规划</text><text x="406" y="101" text-anchor="middle" fill="#47608f">plan / tool_calls</text>
+      <rect x="496" y="60" width="132" height="58" rx="11" fill="#e7f5ef" stroke="#8fd0b8"/><text x="562" y="83" text-anchor="middle" font-weight="700" fill="#0d7a5f">G2 Tool Guardrails</text><text x="562" y="101" text-anchor="middle" fill="#3c6b5c">Rego / Schema</text>
+      <rect x="652" y="60" width="132" height="58" rx="11" fill="#fff4e0" stroke="#f0c27a"/><text x="718" y="83" text-anchor="middle" font-weight="700" fill="#b45309">G3 HITL 门</text><text x="718" y="101" text-anchor="middle" fill="#8a6427">高风险才触发</text>
+      <rect x="808" y="60" width="132" height="58" rx="11" fill="#e5f4f8" stroke="#93cfdd"/><text x="874" y="83" text-anchor="middle" font-weight="700" fill="#0e7490">S1 Sandbox Execution</text><text x="874" y="101" text-anchor="middle" fill="#276b7d">隔离 + 配额</text>
+      <rect x="964" y="60" width="132" height="58" rx="11" fill="#e7f5ef" stroke="#8fd0b8"/><text x="1030" y="83" text-anchor="middle" font-weight="700" fill="#0d7a5f">G4 Output Guardrails</text><text x="1030" y="101" text-anchor="middle" fill="#3c6b5c">PII / 转义</text>
+      <rect x="1120" y="60" width="92" height="58" rx="11" fill="#eaf0fa" stroke="#a9c0e4"/><text x="1166" y="83" text-anchor="middle" font-weight="700" fill="#1f3a6e">响应</text><text x="1166" y="101" text-anchor="middle" fill="#47608f">AG-UI</text>
+    </g>
+    <g stroke="#0d7a5f" stroke-width="1.8" marker-end="url(#arDef)">
+      <path d="M160 89 L182 89"/><path d="M472 89 L494 89"/><path d="M784 89 L806 89"/><path d="M1096 89 L1118 89"/>
+    </g>
+    <g stroke="#1f3a6e" stroke-width="1.8" marker-end="url(#arCore)"><path d="M316 89 L338 89"/></g>
+    <g stroke="#b45309" stroke-width="1.8" marker-end="url(#arWarn)"><path d="M628 89 L650 89"/></g>
+    <g stroke="#0e7490" stroke-width="1.8" marker-end="url(#arSand)"><path d="M940 89 L962 89"/></g>
+
+    <!-- 循环回边 -->
+    <path d="M874 118 C874 168 406 168 406 120" fill="none" stroke="#1f3a6e" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#arCore)"/>
+    <text class="halo" x="640" y="147" text-anchor="middle" font-size="11" fill="#1f3a6e">工具返回（不可信）→ 标签化 → 回灌上下文 → 再次规划；G5 限制循环次数</text>
+
+    <!-- 失败分支 -->
+    <text class="halo" x="30" y="190" font-size="12.6" font-weight="700" fill="#b3261e">失败分支（fail-closed，且分支本身也要留证据）</text>
+    <g font-size="11.4">
+      <rect x="28" y="202" width="256" height="52" rx="10" fill="#fdecea" stroke="#f0b6b1"/><text x="156" y="223" text-anchor="middle" font-weight="700" fill="#b3261e">BLOCK：拒绝并给出通用拒答</text><text x="156" y="241" text-anchor="middle" fill="#8b4b47">不回显检测规则、不解释判定依据</text>
+      <rect x="300" y="202" width="256" height="52" rx="10" fill="#fff4e0" stroke="#f0c27a"/><text x="428" y="223" text-anchor="middle" font-weight="700" fill="#b45309">REWRITE：脱敏 / 剥离指令后继续</text><text x="428" y="241" text-anchor="middle" fill="#8a6427">保留 trust label，记录改写前后</text>
+      <rect x="572" y="202" width="256" height="52" rx="10" fill="#fff4e0" stroke="#f0c27a"/><text x="700" y="223" text-anchor="middle" font-weight="700" fill="#b45309">ESCALATE：HITL / Out-of-Band Verification</text><text x="700" y="241" text-anchor="middle" fill="#8a6427">Intent Snapshot + 超时自动拒绝</text>
+      <rect x="844" y="202" width="368" height="52" rx="10" fill="#fdecea" stroke="#f0b6b1"/><text x="1028" y="223" text-anchor="middle" font-weight="700" fill="#b3261e">CIRCUIT BREAK：会话级熔断 / 撤销令牌 / 降级</text><text x="1028" y="241" text-anchor="middle" fill="#8b4b47">连续异常、预算触顶、目标 Drift 时触发</text>
+    </g>
+    <g stroke="#b3261e" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#arAtk)">
+      <path d="M250 118 L156 200"/><path d="M562 118 L428 200"/><path d="M718 118 L700 200"/>
+    </g>
+    <g stroke="#b45309" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#arWarn)"><path d="M1030 118 L1028 200"/></g>
+
+    <!-- 证据层 -->
+    <rect x="28" y="278" width="1184" height="112" rx="14" fill="#f1eefc" stroke="#b8aeea" stroke-width="1.8"/>
+    <text x="48" y="302" font-size="13.2" font-weight="700" fill="#3b2f8f">证据层 · 每个检查点写 span event（decision-as-evidence）</text>
+    <g font-size="11.3" fill="#5b4d9e">
+      <rect x="48" y="312" width="212" height="62" rx="9" fill="#fff" stroke="#d3ccf1"/><text x="154" y="332" text-anchor="middle" font-weight="700">guard.decision</text><text x="154" y="349" text-anchor="middle">decision / rule_id / stage</text><text x="154" y="366" text-anchor="middle">latency_ms / model_ver</text>
+      <rect x="272" y="312" width="212" height="62" rx="9" fill="#fff" stroke="#d3ccf1"/><text x="378" y="332" text-anchor="middle" font-weight="700">trust.label</text><text x="378" y="349" text-anchor="middle">source / taint / segment_hash</text><text x="378" y="366" text-anchor="middle">context_minimized</text>
+      <rect x="496" y="312" width="212" height="62" rx="9" fill="#fff" stroke="#d3ccf1"/><text x="602" y="332" text-anchor="middle" font-weight="700">tool.authorize</text><text x="602" y="349" text-anchor="middle">tool / args_schema_ok / policy</text><text x="602" y="366" text-anchor="middle">intent_id / capability</text>
+      <rect x="720" y="312" width="212" height="62" rx="9" fill="#fff" stroke="#d3ccf1"/><text x="826" y="332" text-anchor="middle" font-weight="700">sandbox.exec</text><text x="826" y="349" text-anchor="middle">isolator / egress / quota</text><text x="826" y="366" text-anchor="middle">exit_code / duration</text>
+      <rect x="944" y="312" width="248" height="62" rx="9" fill="#fff" stroke="#d3ccf1"/><text x="1068" y="332" text-anchor="middle" font-weight="700">hitl.decision / budget.state</text><text x="1068" y="349" text-anchor="middle">approver / snapshot / timeout</text><text x="1068" y="366" text-anchor="middle">tokens / cost / steps</text>
+    </g>
+    <g stroke="#4a3fa8" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#arObs)">
+      <path d="M250 118 L154 276"/><path d="M562 118 L602 276"/><path d="M874 118 L826 276"/><path d="M1030 118 L1068 276"/><path d="M718 118 L826 276"/>
+    </g>
+    <rect x="28" y="408" width="1184" height="46" rx="12" fill="#e7f5ef" stroke="#8fd0b8"/>
+    <text x="48" y="436" font-size="12.5" fill="#0d7a5f" font-weight="700">实现不变量：Guardrails 是 Graph 中的显式 node · Observability 是 Collector out-of-band · 凭据集中在 Broker · 策略与规则版本化可灰度可回滚</text>
+    <text x="620" y="472" text-anchor="middle" font-size="12" fill="#7a8aa0">图 8　注意：紫色证据链路只记录、不参与判定；把它放进同步链路会同时破坏可用性与 fail-open 语义</text>
+  </svg>
+  </div>
+
+  <h3>代码骨架：Policy-as-Code + LangGraph 显式 gate</h3>
+  <pre><span class="c"># ---- 1) Policy-as-Code：工具授权（OPA / Rego）----</span>
+<span class="k">package</span> agent.tool_auth
+<span class="k">default</span> allow = <span class="t">false</span>
+
+allow {
+  input.tool == <span class="s">"search_kb"</span>                       <span class="c"># 工具 allowlist</span>
+  input.intent == <span class="s">"answer_question"</span>                  <span class="c"># Intent Binding：只允许本次用户意图所需工具</span>
+  input.trust_label == <span class="s">"user_verified"</span>                <span class="c"># 来源标签，Indirect Prompt Injection内容不得触发新工具</span>
+  input.user.scope[input.args.tenant]                     <span class="c"># 租户级授权，不靠 prompt 约束</span>
+  input.capability.token == input.intent_id                <span class="c"># Capability Token与Intent Binding</span>
+  input.budget.steps &lt; <span class="t">20</span>; input.budget.cost_usd &lt; <span class="t">0.50</span>
+}
+<span class="k">requires_approval</span>[<span class="s">"irreversible_side_effect"</span>] {
+  input.tool == <span class="s">"send_email"</span>                          <span class="c"># 删库/支付/外发 → HITL</span>
+}
+<span class="k">deny</span>[<span class="s">"path_traversal"</span>] { contains(input.args.path, <span class="s">".."</span>) }
+<span class="k">deny</span>[<span class="s">"ssrf_internal"</span>]  { net.cidr_contains(<span class="s">"10.0.0.0/8"</span>, input.args.url_host) }</pre>
+  <pre><span class="c"># ---- 2) LangGraph：Guardrails作为显式 node，HITL 复用 interrupt ----</span>
+<span class="k">from</span> langgraph.types <span class="k">import</span> interrupt, Command
+<span class="k">from</span> pydantic <span class="k">import</span> BaseModel, Field
+
+<span class="k">class</span> <span class="t">ToolCall</span>(BaseModel):
+    tool: <span class="t">str</span> = Field(pattern=<span class="s">"^[a-z_]{2,32}$"</span>)        <span class="c"># 严格 schema，拒绝未知工具</span>
+    args: <span class="t">dict</span> = Field(max_length=<span class="t">16</span>)                  <span class="c"># 参数规模上限</span>
+
+<span class="k">def</span> <span class="t">g2_tool_guard</span>(state):
+    call = ToolCall.model_validate(state[<span class="s">"draft_call"</span>])   <span class="c"># 结构校验 fail-closed</span>
+    verdict = opa.evaluate(<span class="s">"agent/tool_auth"</span>, {
+        <span class="s">"tool"</span>: call.tool, <span class="s">"args"</span>: call.args,
+        <span class="s">"intent"</span>: state[<span class="s">"intent"</span>], <span class="s">"intent_id"</span>: state[<span class="s">"intent_id"</span>],
+        <span class="s">"trust_label"</span>: state[<span class="s">"trust_label"</span>],
+        <span class="s">"user"</span>: state[<span class="s">"user_assertion"</span>], <span class="s">"budget"</span>: state[<span class="s">"budget"</span>],
+    })
+    <span class="c"># 证据落点：每次决策写 span event（异步，不阻断）</span>
+    emit_span_event(<span class="s">"guard.decision"</span>, stage=<span class="s">"g2"</span>, decision=verdict.action,
+                    rule_id=verdict.rule_id, model_ver=GUARD_VERSION)
+    <span class="k">if</span> verdict.action == <span class="s">"block"</span>:  <span class="k">raise</span> GuardBlocked(verdict.rule_id)
+    <span class="k">if</span> verdict.requires_approval:
+        ok = interrupt({<span class="s">"kind"</span>: <span class="s">"approval"</span>, <span class="s">"snapshot"</span>: intent_snapshot(state),
+                        <span class="s">"ttl"</span>: <span class="t">120</span>})                <span class="c"># 超时自动拒绝，不无限等待</span>
+        <span class="k">if</span> <span class="k">not</span> ok: <span class="k">raise</span> GuardBlocked(<span class="s">"hitl_rejected"</span>)
+    <span class="k">return</span> {<span class="s">"authorized_call"</span>: call, <span class="s">"capability"</span>: mint_capability(state)}
+
+builder.add_node(<span class="s">"g1_input_guard"</span>, g1_input_guard)
+builder.add_node(<span class="s">"planner"</span>, planner)
+builder.add_node(<span class="s">"g2_tool_guard"</span>, g2_tool_guard)
+builder.add_node(<span class="s">"sandbox_tool"</span>, sandbox_tool)
+builder.add_node(<span class="s">"g4_output_guard"</span>, g4_output_guard)
+builder.add_edge(START, <span class="s">"g1_input_guard"</span>); builder.add_edge(<span class="s">"g1_input_guard"</span>, <span class="s">"planner"</span>)
+builder.add_edge(<span class="s">"planner"</span>, <span class="s">"g2_tool_guard"</span>); builder.add_edge(<span class="s">"g2_tool_guard"</span>, <span class="s">"sandbox_tool"</span>)
+builder.add_conditional_edges(<span class="s">"sandbox_tool"</span>, g5_budget_router, {<span class="s">"loop"</span>: <span class="s">"planner"</span>, <span class="s">"finish"</span>: <span class="s">"g4_output_guard"</span>})</pre>
+
+  <h3>控制流 / 数据流分离的设计模式（对抗 Indirect Prompt Injection 的结构性手段）</h3>
+  <div class="table-scroll">
+  <table>
+    <caption>表 6　"Design Patterns for Securing LLM Agents" 类模式的工程取舍</caption>
+    <thead><tr><th style="width:22%">模式</th><th style="width:38%">原理</th><th style="width:40%">实现要点 / 代价</th></tr></thead>
+    <tbody>
+      <tr><td><b>Action-Selector</b></td><td>LLM 只能从预定义动作集合中选，不能自由生成工具参数</td><td>安全性最高、灵活性最低；适合客服/工单等固定流程；配合 Rego 白名单</td></tr>
+      <tr><td><b>Plan-Then-Execute</b></td><td>先由 LLM 生成计划，计划被确定性代码校验并锁定，执行阶段不再让 LLM 接触不可信数据</td><td>计划需版本化与可审批；执行阶段禁止动态改计划，否则注入仍可改写后续步骤</td></tr>
+      <tr><td><b>Dual LLM</b></td><td>特权 LLM 只看可信控制指令；隔离 LLM 处理不可信内容且无工具权限，二者通过结构化、受限的返回值通信</td><td>需要严格的"返回值类型化"（不允许自由文本回流控制面）；延迟与成本翻倍</td></tr>
+      <tr><td><b>Code-Then-Execute</b></td><td>LLM 生成受限 DSL / 代码，由确定性解释器校验后执行</td><td>DSL 必须白名单 + 资源上限 + Sandbox Execution；禁止直接跑通用语言或 shell</td></tr>
+      <tr><td><b>Context-Minimization</b></td><td>只把当前步骤必需的内容片段送入上下文，剔除历史中的注入内容</td><td>与 Taint Label、segment hash 配合；注意别把"必要上下文"裁掉导致质量下降，用拒答率/任务成功率共同标定</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="callout warn"><b>Guardrails 自身的工程约束：</b>① 规则/分类器/策略都要<b>版本化 + 灰度 + 一键回滚</b>，用拒答率与任务成功率双指标标定（只盯拦截率会训练出"全部拒绝"的假安全）；② 拒答文案通用化，不回显规则命中原因；③ 检测模型本身也可能是注入入口（LLM-as-judge 被注入），需用独立模型、受限上下文、结构化判决输出；④ Guardrails 超时/异常一律按 block 处理，绝不能 fail-open。</div>
+</section>
+
+<!-- B4 -->
+<section class="card" id="b4">
+  <div class="card-head"><h2><span class="num">B4</span>Observability：安全 Forensics 与 Control Loop</h2><span class="hint">图 9 · Forensics Control Loop 图 · 表 7 · 字段规范</span></div>
+  <p class="lead">安全语境下，Observability 的价值不是"看性能"，而是三件事：<b>证明 Guardrails 装对了</b>、<b>在异常成为事故前发现它</b>、<b>事后可归因可举证</b>。它同时是新的数据泄露面，因此脱敏与凭据隔离属于它的核心设计而非附加项。</p>
+  <div class="diagram-wrap">
+  <svg class="arch" viewBox="0 0 1240 500" role="img" aria-label="Observability 安全Forensics与Control Loop图">
+    <text x="30" y="32" font-size="14" font-weight="700" fill="#46566d">图 9　从 trace 到标定的闭环（与工作区 Langfuse 自托管 + OTel GenAI 方案对齐）</text>
+    <g font-size="11.7">
+      <rect x="28" y="56" width="222" height="70" rx="12" fill="#e7f5ef" stroke="#8fd0b8"/><text x="139" y="80" text-anchor="middle" font-weight="700" fill="#0d7a5f">① 埋点：Guardrails 决策事件</text><text x="139" y="98" text-anchor="middle" fill="#3c6b5c">guard.decision / tool.authorize</text><text x="139" y="115" text-anchor="middle" fill="#3c6b5c">sandbox.exec / hitl.decision</text>
+      <rect x="278" y="56" width="222" height="70" rx="12" fill="#f1eefc" stroke="#b8aeea"/><text x="389" y="80" text-anchor="middle" font-weight="700" fill="#4a3fa8">② OTel Collector</text><text x="389" y="98" text-anchor="middle" fill="#5b4d9e">脱敏 / 采样 / 字段白名单</text><text x="389" y="115" text-anchor="middle" fill="#5b4d9e">凭据只在此处持有</text>
+      <rect x="528" y="56" width="222" height="70" rx="12" fill="#f1eefc" stroke="#b8aeea"/><text x="639" y="80" text-anchor="middle" font-weight="700" fill="#4a3fa8">③ Langfuse 自托管</text><text x="639" y="98" text-anchor="middle" fill="#5b4d9e">Traces / Scores / Datasets</text><text x="639" y="115" text-anchor="middle" fill="#5b4d9e">VPC 内，无 Internet 出口</text>
+      <rect x="778" y="56" width="222" height="70" rx="12" fill="#f1eefc" stroke="#b8aeea"/><text x="889" y="80" text-anchor="middle" font-weight="700" fill="#4a3fa8">④ 安全信号计算</text><text x="889" y="98" text-anchor="middle" fill="#5b4d9e">拒答率 Drift / 工具频次异常</text><text x="889" y="115" text-anchor="middle" fill="#5b4d9e">成本曲线 / 策略命中分布</text>
+      <rect x="1028" y="56" width="184" height="70" rx="12" fill="#fff4e0" stroke="#f0c27a"/><text x="1120" y="80" text-anchor="middle" font-weight="700" fill="#b45309">⑤ 告警 / Forensics</text><text x="1120" y="98" text-anchor="middle" fill="#8a6427">异常会话回溯</text><text x="1120" y="115" text-anchor="middle" fill="#8a6427">append-only 审计关联</text>
+    </g>
+    <g stroke="#4a3fa8" stroke-width="1.8" marker-end="url(#arObs)">
+      <path d="M250 91 L276 91"/><path d="M500 91 L526 91"/><path d="M750 91 L776 91"/><path d="M1000 91 L1026 91"/>
+    </g>
+    <path d="M139 56 L139 40 L880 40" fill="none" stroke="#6b7a90" stroke-width="1.4" stroke-dasharray="5 4"/>
+    <text x="500" y="34" font-size="11" fill="#7a8aa0">应用不持有 Langfuse credentials，Observability 失败不影响业务（fail-open）</text>
+
+    <!-- Control Loop -->
+    <rect x="28" y="156" width="1184" height="150" rx="14" fill="#f7f9fc" stroke="#e3e9f1" stroke-width="1.8"/>
+    <text x="48" y="182" font-size="13.4" font-weight="700" fill="#33445c">Control Loop：Observability 结果如何反过来标定 Guardrails（离线 / 人工确认，不自动改线上策略）</text>
+    <g font-size="11.4" fill="#33445c">
+      <rect x="48" y="196" width="204" height="90" rx="10" fill="#fff" stroke="#e3e9f1"/><text x="150" y="218" text-anchor="middle" font-weight="700">a. 判定是否装对了</text><text x="150" y="238" text-anchor="middle">拒答率 8% 是拦住了注入，</text><text x="150" y="256" text-anchor="middle">还是误拦正常用户？</text><text x="150" y="274" text-anchor="middle">→ 看 rule_id 分布 + 人工抽样</text>
+      <rect x="268" y="196" width="204" height="90" rx="10" fill="#fff" stroke="#e3e9f1"/><text x="370" y="218" text-anchor="middle" font-weight="700">b. 发现新型攻击</text><text x="370" y="238" text-anchor="middle">工具调用序列异常、</text><text x="370" y="256" text-anchor="middle">同一 Injection Variant 跨会话复现、</text><text x="370" y="274" text-anchor="middle">意图与参数不一致</text>
+      <rect x="488" y="196" width="204" height="90" rx="10" fill="#fff" stroke="#e3e9f1"/><text x="590" y="218" text-anchor="middle" font-weight="700">c. 回灌 Regression Suite</text><text x="590" y="238" text-anchor="middle">把真实攻击 trace 转成</text><text x="590" y="256" text-anchor="middle">Dataset 用例 → CI Gate，</text><text x="590" y="274" text-anchor="middle">防止同类注入复现</text>
+      <rect x="708" y="196" width="204" height="90" rx="10" fill="#fff" stroke="#e3e9f1"/><text x="810" y="218" text-anchor="middle" font-weight="700">d. 策略灰度</text><text x="810" y="238" text-anchor="middle">新规则先 shadow mode，</text><text x="810" y="256" text-anchor="middle">对比误拦率后再放量，</text><text x="810" y="274" text-anchor="middle">保留一键回滚版本</text>
+      <rect x="928" y="196" width="264" height="90" rx="10" fill="#fff" stroke="#e3e9f1"/><text x="1060" y="218" text-anchor="middle" font-weight="700">e. 事故归因与合规举证</text><text x="1060" y="238" text-anchor="middle">trace ↔ Capability Token ↔ Snapshot</text><text x="1060" y="256" text-anchor="middle">完整还原"谁 / 什么意图 / 哪个策略 / 执行了什么"</text><text x="1060" y="274" text-anchor="middle">append-only，满足留存周期</text>
+    </g>
+    <g stroke="#6b7a90" stroke-width="1.4" marker-end="url(#ar)">
+      <path d="M252 241 L266 241"/><path d="M472 241 L486 241"/><path d="M692 241 L706 241"/><path d="M912 241 L926 241"/>
+    </g>
+    <path d="M810 286 C810 322 150 322 139 128" fill="none" stroke="#0d7a5f" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#arDef)"/>
+    <text x="470" y="318" text-anchor="middle" font-size="11.2" fill="#0d7a5f">标定结果回流到 Guardrails 版本（离线发布，不在线热改策略）</text>
+
+    <!-- Observability自身的风险 -->
+    <rect x="28" y="330" width="1184" height="130" rx="14" fill="#fdecea" stroke="#f0b6b1" stroke-width="1.8"/>
+    <text x="48" y="356" font-size="13.4" font-weight="700" fill="#b3261e">Observability 系统自身就是新的 Attack Surface（必须同等防护）</text>
+    <g font-size="11.5" fill="#8b4b47">
+      <rect x="48" y="368" width="272" height="76" rx="10" fill="#fff" stroke="#f0c4c0"/><text x="184" y="390" text-anchor="middle" font-weight="700">trace 含完整 prompt / 工具参数</text><text x="184" y="408" text-anchor="middle">→ PII、密钥、客户数据落库</text><text x="184" y="426" text-anchor="middle">对策：Collector 侧脱敏 + 字段白名单</text>
+      <rect x="336" y="368" width="272" height="76" rx="10" fill="#fff" stroke="#f0c4c0"/><text x="472" y="390" text-anchor="middle" font-weight="700">凭据扩散</text><text x="472" y="408" text-anchor="middle">→ 应用持有 Langfuse key</text><text x="472" y="426" text-anchor="middle">对策：凭据集中在 Collector，应用零凭据</text>
+      <rect x="624" y="368" width="272" height="76" rx="10" fill="#fff" stroke="#f0c4c0"/><text x="760" y="390" text-anchor="middle" font-weight="700">UI / 查询面成为 Unauthorized 入口</text><text x="760" y="408" text-anchor="middle">→ 跨租户看 trace</text><text x="760" y="426" text-anchor="middle">对策：RBAC + 项目隔离 + 网络边界</text>
+      <rect x="912" y="368" width="280" height="76" rx="10" fill="#fff" stroke="#f0c4c0"/><text x="1052" y="390" text-anchor="middle" font-weight="700">海量 trace 成本 / 采样偏差</text><text x="1052" y="408" text-anchor="middle">→ 采样把攻击样本采没了</text><text x="1052" y="426" text-anchor="middle">对策：安全事件 100% 保留 + 分层采样</text>
+    </g>
+    <text x="620" y="486" text-anchor="middle" font-size="12" fill="#7a8aa0">图 9　Observability 是"Control Loop"不是"阻断器"；它的安全性与它记录的安全性同等重要</text>
+  </svg>
+  </div>
+
+  <h3>安全相关埋点字段（OTel GenAI SemConv 扩展约定）</h3>
+  <div class="table-scroll">
+  <table>
+    <caption>表 7　建议的安全字段规范（与已有 Langfuse 字段映射指南衔接）</caption>
+    <thead><tr><th style="width:26%">字段 / 事件</th><th style="width:30%">取值示例</th><th style="width:44%">用途与注意</th></tr></thead>
+    <tbody>
+      <tr><td><span class="code-inline">gen_ai.*</span> 基础属性</td><td>operation.name / request.model / usage.input_tokens / usage.output_tokens</td><td>沿用 OTel GenAI SemConv（仍为 Development 状态，属性名需按所用版本固定），避免自定义一套平行体系</td></tr>
+      <tr><td><span class="code-inline">guard.decision</span></td><td>decision=block/rewrite/allow/escalate；stage=g1..g5；rule_id；guard_version；latency_ms</td><td>拒答率归因、误拦率标定、策略灰度对比的核心依据；<b>不记录原始命中片段</b>，只记 hash / rule_id</td></tr>
+      <tr><td><span class="code-inline">trust.label</span></td><td>source=user/rag/web/tool/memory/agent；tainted=true；segment_hash；context_minimized=true</td><td>Taint Tracking 与信息流 Forensics；用于回答"这个工具调用是否由不可信内容触发"</td></tr>
+      <tr><td><span class="code-inline">tool.authorize</span></td><td>tool；args_schema_ok；policy_ver；intent_id；capability_id；approval_required</td><td>Unauthorized 分析、Confused Deputy 排查；参数只记 schema 校验结果与摘要，不记原始敏感参数</td></tr>
+      <tr><td><span class="code-inline">sandbox.exec</span></td><td>isolator=gvisor/firecracker；egress=deny/allowlist；quota；exit_code；duration_ms</td><td>逃逸与异常执行检测、资源归因</td></tr>
+      <tr><td><span class="code-inline">hitl.decision</span></td><td>approver_id；snapshot_hash；timeout_s；decision=approve/reject/timeout</td><td>不可抵赖；与 A 轴高风险操作审计用同一套快照语义</td></tr>
+      <tr><td><span class="code-inline">budget.state</span></td><td>steps；depth；tokens；cost_usd；walltime_ms；circuit_breaker</td><td>成本型 DoS 检测、熔断触发记录</td></tr>
+      <tr><td>关联标识</td><td>trace_id / threadId / runId / user_assertion_sub / workload_identity</td><td>把 trace、审计、Capability Token、人工审批串成一条证据链</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <pre><span class="c"># ---- 3) Decision-as-Evidence埋点：异步、脱敏、不进入判定路径 ----</span>
+<span class="k">from</span> opentelemetry <span class="k">import</span> trace
+tracer = trace.get_tracer(<span class="s">"agent.security"</span>)
+
+<span class="k">def</span> <span class="t">emit_span_event</span>(name, **attrs):
+    span = trace.get_current_span()
+    <span class="k">if</span> <span class="k">not</span> span.is_recording(): <span class="k">return</span>          <span class="c"># Observability不可用不得影响业务</span>
+    safe = {k: v <span class="k">for</span> k, v <span class="k">in</span> attrs.items() <span class="k">if</span> k <span class="k">in</span> ALLOWLIST}  <span class="c"># 字段白名单</span>
+    span.add_event(name, attributes=safe)
+
+<span class="c"># Collector 侧统一脱敏（应用侧不持有 Langfuse keys）</span>
+processors:
+  attributes/redact:
+    actions:
+      - {key: <span class="s">"gen_ai.prompt"</span>, action: delete}          <span class="c"># 不落原始 prompt</span>
+      - {key: <span class="s">"gen_ai.completion"</span>, action: hash}        <span class="c"># 只留指纹用于比对</span>
+      - {key: <span class="s">"pii.any"</span>, action: delete}
+  tail_sampling/security:
+    - {name: keep-security-events,  type: string_attribute,
+       key: <span class="s">"guard.decision.decision"</span>, values: [<span class="s">"block"</span>,<span class="s">"escalate"</span>], <span class="c"># 安全事件 100% 保留</span>
+       sampler: always_sample}
+    - {name: baseline, sampler: probabilistic, ratio: <span class="t">0.05</span>}   <span class="c"># 正常流量低采样控成本</span></pre>
+  <div class="callout"><b>三个必须先回答的 Observability 问题：</b>① 拒答率上升时，能否在 10 分钟内定位到具体 <span class="code-inline">rule_id</span> 与人群？② 出现疑似注入时，能否还原完整工具调用链与 trust label？③ 能否证明某次高风险动作经过了哪个策略版本与哪次人工审批？答不上来，说明埋点还停留在"性能 Observability"而非"安全 Forensics"。</div>
+</section>
+
+<!-- B5 -->
+<section class="card" id="b5">
+  <div class="card-head"><h2><span class="num">B5</span>Sandbox：Isolation Tiers 与实现要点</h2><span class="hint">图 10 · 隔离剖面与 Credential Broker 实现图</span></div>
+  <p class="lead">Sandbox 的定位是<b>"Guardrails 被绕过之后还剩什么"</b>。它不是策略层，而是实体边界：即使模型被完全劫持、输出任意恶意参数，可造成的损害仍被限制在一个可销毁、无凭证、无外联的 Execution Cell 里。</p>
+  <div class="diagram-wrap">
+  <svg class="arch" viewBox="0 0 1240 540" role="img" aria-label="Sandbox Isolation Tiers与Credential Broker 架构图">
+    <text x="30" y="32" font-size="14" font-weight="700" fill="#46566d">图 10　按风险分级选择隔离强度 + 凭证不进箱的 Broker 模式</text>
+
+    <!-- 分级 -->
+    <rect x="28" y="54" width="730" height="196" rx="16" fill="#e5f4f8" stroke="#93cfdd" stroke-width="2"/>
+    <text x="48" y="80" font-size="13.4" font-weight="700" fill="#0e7490">隔离强度分级（按工具风险选档，不给低风险工具付高成本）</text>
+    <g font-size="11.4">
+      <rect x="48" y="92" width="168" height="132" rx="11" fill="#fff" stroke="#b9dfe8"/>
+      <text x="132" y="114" text-anchor="middle" font-weight="700" fill="#0e7490">L1 进程 / 语言级</text>
+      <text x="132" y="134" text-anchor="middle" fill="#276b7d">WASM/WASI、受限 DSL</text>
+      <text x="132" y="152" text-anchor="middle" fill="#276b7d">Schema 严格校验</text>
+      <text x="132" y="170" text-anchor="middle" fill="#276b7d">无文件系统 / 无网络</text>
+      <text x="132" y="196" text-anchor="middle" fill="#276b7d">适用：纯计算、格式化</text>
+      <rect x="230" y="92" width="168" height="132" rx="11" fill="#fff" stroke="#b9dfe8"/>
+      <text x="314" y="114" text-anchor="middle" font-weight="700" fill="#0e7490">L2 容器 / 命名空间</text>
+      <text x="314" y="134" text-anchor="middle" fill="#276b7d">seccomp / AppArmor</text>
+      <text x="314" y="152" text-anchor="middle" fill="#276b7d">cgroups v2 / 非 root</text>
+      <text x="314" y="170" text-anchor="middle" fill="#276b7d">只读根 + 临时 overlay</text>
+      <text x="314" y="196" text-anchor="middle" fill="#276b7d">适用：受控脚本 / 解析</text>
+      <rect x="412" y="92" width="168" height="132" rx="11" fill="#fff" stroke="#b9dfe8"/>
+      <text x="496" y="114" text-anchor="middle" font-weight="700" fill="#0e7490">L3 用户态内核</text>
+      <text x="496" y="134" text-anchor="middle" fill="#276b7d">gVisor (runsc)</text>
+      <text x="496" y="152" text-anchor="middle" fill="#276b7d">系统调用面收敛</text>
+      <text x="496" y="170" text-anchor="middle" fill="#276b7d">独立网络命名空间</text>
+      <text x="496" y="196" text-anchor="middle" fill="#276b7d">适用：不可信代码执行</text>
+      <rect x="594" y="92" width="144" height="132" rx="11" fill="#fff" stroke="#b9dfe8"/>
+      <text x="666" y="114" text-anchor="middle" font-weight="700" fill="#0e7490">L4 微 VM</text>
+      <text x="666" y="134" text-anchor="middle" fill="#276b7d">Firecracker / Kata</text>
+      <text x="666" y="152" text-anchor="middle" fill="#276b7d">硬件虚拟化边界</text>
+      <text x="666" y="170" text-anchor="middle" fill="#276b7d">单任务单 VM、即焚</text>
+      <text x="666" y="196" text-anchor="middle" fill="#276b7d">适用：最高风险工具</text>
+    </g>
+
+    <!-- 剖面 -->
+    <rect x="778" y="54" width="434" height="196" rx="16" fill="#f7f9fc" stroke="#c9d3e0" stroke-width="1.8"/>
+    <text x="798" y="80" font-size="13.4" font-weight="700" fill="#46566d">Execution Cell 剖面（每次调用新建、结束即销毁）</text>
+    <g font-size="11.4" fill="#46566d">
+      <rect x="798" y="92" width="394" height="30" rx="8" fill="#fff" stroke="#c9d3e0"/><text x="995" y="111" text-anchor="middle">只读根文件系统 + 临时可写 overlay（限大小）</text>
+      <rect x="798" y="128" width="394" height="30" rx="8" fill="#fff" stroke="#c9d3e0"/><text x="995" y="147" text-anchor="middle">seccomp 白名单 / no-new-privileges / 非 root UID</text>
+      <rect x="798" y="164" width="394" height="30" rx="8" fill="#fff" stroke="#c9d3e0"/><text x="995" y="183" text-anchor="middle">cgroups：CPU / 内存 / PID / 磁盘 IO + 墙钟超时</text>
+      <rect x="798" y="200" width="394" height="30" rx="8" fill="#fff" stroke="#c9d3e0"/><text x="995" y="219" text-anchor="middle">无宿主挂载、无 docker.sock、无特权、无环境变量密钥</text>
+    </g>
+
+    <!-- Broker -->
+    <rect x="28" y="272" width="1184" height="176" rx="16" fill="#eef2f7" stroke="#c9d3e0" stroke-width="2"/>
+    <text x="48" y="298" font-size="13.4" font-weight="700" fill="#46566d">Credential Broker 与 Egress Control：Sandbox 内永远没有长期凭证</text>
+    <g font-size="11.5">
+      <rect x="48" y="312" width="220" height="60" rx="11" fill="#eaf0fa" stroke="#a9c0e4"/><text x="158" y="335" text-anchor="middle" font-weight="700" fill="#1f3a6e">Agent（可信控制面）</text><text x="158" y="354" text-anchor="middle" fill="#47608f">Capability Token / Intent</text>
+      <rect x="308" y="312" width="220" height="60" rx="11" fill="#e7f5ef" stroke="#8fd0b8"/><text x="418" y="335" text-anchor="middle" font-weight="700" fill="#0d7a5f">Credential Broker</text><text x="418" y="354" text-anchor="middle" fill="#3c6b5c">校验意图 → 签发 Short-lived Token</text>
+      <rect x="568" y="312" width="220" height="60" rx="11" fill="#e5f4f8" stroke="#93cfdd"/><text x="678" y="335" text-anchor="middle" font-weight="700" fill="#0e7490">Sandbox Execution Cell</text><text x="678" y="354" text-anchor="middle" fill="#276b7d">只见一次性 scoped 令牌</text>
+      <rect x="828" y="312" width="180" height="60" rx="11" fill="#fff4e0" stroke="#f0c27a"/><text x="918" y="335" text-anchor="middle" font-weight="700" fill="#b45309">Egress Proxy</text><text x="918" y="354" text-anchor="middle" fill="#8a6427">域名白名单 / DNS 管控</text>
+      <rect x="1048" y="312" width="144" height="60" rx="11" fill="#eef2f7" stroke="#c9d3e0"/><text x="1120" y="335" text-anchor="middle" font-weight="700" fill="#46566d">外部 API</text><text x="1120" y="354" text-anchor="middle" fill="#5b6b80">限定资源与方法</text>
+    </g>
+    <g stroke="#46566d" stroke-width="1.8" marker-end="url(#ar)">
+      <path d="M268 342 L306 342"/><path d="M528 342 L566 342"/><path d="M788 342 L826 342"/><path d="M1008 342 L1046 342"/>
+    </g>
+    <text x="48" y="396" font-size="11.6" fill="#46566d">Single-use Token：绑定 <tspan font-weight="700">intent_id + tool + 参数摘要 + TTL(≤120s) + 单次使用</tspan>；Broker 侧再验一次策略，Sandbox Escape 也拿不到可复用凭据。</text>
+    <text x="48" y="418" font-size="11.6" fill="#46566d">出口默认全拒：仅允许登记域名 / 方法 / 端口；禁元数据服务网段、禁内网段、禁 DNS 重绑定；所有外联记 <tspan font-weight="700">sandbox.exec</tspan> 事件。</text>
+    <text x="48" y="438" font-size="11.6" fill="#46566d">快照与 Forensics：Execution Cell 销毁前导出结构化结果（stdout / 退出码 / 资源用量），<tspan font-weight="700">不导出原始环境</tspan>，避免把密钥带进 trace。</text>
+
+    <rect x="28" y="466" width="1184" height="46" rx="12" fill="#e7f5ef" stroke="#8fd0b8"/>
+    <text x="48" y="494" font-size="12.4" font-weight="700" fill="#0d7a5f">硬约束：无宿主挂载 · 无特权 · 无长期凭证 · 默认无网络 · 每次新建即焚 · 五重资源上限 · 逃逸即熔断会话并撤销令牌</text>
+    <text x="620" y="530" text-anchor="middle" font-size="12" fill="#7a8aa0">图 10　Sandbox 保护的是"策略失效之后"；因此它不能依赖模型、不能依赖 Guardrails，必须是内核级或硬件级边界</text>
+  </svg>
+  </div>
+
+  <h3>实现要点清单</h3>
+  <div class="grid2">
+    <div class="box s"><b>分级而非一刀切</b>按工具风险映射隔离档位：纯计算用 WASM/受限 DSL，受控脚本用容器 + seccomp，不可信代码用 gVisor，最高风险用微 VM。低风险工具不必付微 VM 的冷启动成本，但<b>任何可联网或可执行任意代码的工具不得低于 L3</b>。</div>
+    <div class="box s"><b>能力最小化</b>seccomp-bpf 系统调用白名单、AppArmor/SELinux/Landlock 文件访问限制、<span class="code-inline">no_new_privileges</span>、非 root UID、丢弃 capabilities、只读根 + 大小受限的临时 overlay。</div>
+    <div class="box s"><b>资源与生命周期</b>cgroups v2 限 CPU/内存/PID/IO；墙钟超时强杀；单次调用单 Execution Cell，结束即销毁（不复用、不留状态）；输出经结构化校验后才回灌上下文。</div>
+    <div class="box s"><b>网络与外传</b>网络命名空间隔离 + Egress Proxy 白名单；禁元数据服务与内网段、防 DNS 重绑定；DNS 由代理解析；监控异常外联与 DNS 隧道类侧信道。</div>
+    <div class="box s"><b>凭证隔离</b>Broker 模式签发 scope 极窄的 Single-use Token，绑定意图与参数摘要；Sandbox 内不注入环境变量密钥、不挂载宿主密钥卷；逃逸后凭据自动失效。</div>
+    <div class="box s"><b>逃逸防护与响应</b>禁 <span class="code-inline">docker.sock</span>、禁宿主挂载、禁特权模式、及时更新内核/运行时；eBPF 监控异常进程树与外联；一旦命中逃逸特征，熔断整个会话、撤销 Capability Token、保留执行快照供 Forensics。</div>
+  </div>
+  <pre><span class="c"># ---- 4) Kubernetes / 容器侧Execution Cell规格（示意）----</span>
+<span class="k">securityContext</span>:
+  runAsNonRoot: <span class="t">true</span>
+  runAsUser: <span class="t">65532</span>
+  allowPrivilegeEscalation: <span class="t">false</span>
+  readOnlyRootFilesystem: <span class="t">true</span>
+  capabilities: {drop: [<span class="s">"ALL"</span>]}
+  seccompProfile: {type: RuntimeDefault}       <span class="c"># 高风险档换成 gVisor RuntimeClass</span>
+<span class="k">runtimeClassName</span>: gvisor                       <span class="c"># 或 kata / firecracker 档</span>
+<span class="k">resources</span>: {limits: {cpu: <span class="s">"1"</span>, memory: <span class="s">"512Mi"</span>, ephemeral-storage: <span class="s">"256Mi"</span>}}
+<span class="k">activeDeadlineSeconds</span>: 60                       <span class="c"># 墙钟硬上限</span>
+<span class="c"># NetworkPolicy：默认全拒，仅允许到 egress-proxy 的 3128</span>
+<span class="c"># Broker 签发的令牌通过单次挂载的 tmpfs 注入，TTL 120s，用后即焚</span></pre>
+</section>
+
+<!-- B6 -->
+<section class="card" id="b6">
+  <div class="card-head"><h2><span class="num">B6</span>身份、权限与 Delegation Chain</h2><span class="hint">图 11 · Delegation Chain 与 Confused Deputy 防护实现图</span></div>
+  <p class="lead">这是最容易被忽略的一层：Agent 通常以<b>服务账号</b>运行，权限远高于发起请求的用户。如果只校验"Agent 有权调用工具"，就形成经典的 <b>Confused Deputy（Confused Deputy）</b>——用户借 Agent 的高权限 Unauthorized Access 他人数据。</p>
+  <div class="diagram-wrap">
+  <svg class="arch" viewBox="0 0 1240 400" role="img" aria-label="Agent Delegation Chain与Confused Deputy防护图">
+    <text x="30" y="32" font-size="14" font-weight="700" fill="#46566d">图 11　Dual-Subject Validation：用户身份断言 + Workload Identity，Capability Token 绑定意图</text>
+    <g font-size="11.7">
+      <rect x="28" y="58" width="196" height="66" rx="12" fill="#eef2f7" stroke="#c9d3e0"/><text x="126" y="82" text-anchor="middle" font-weight="700" fill="#46566d">用户</text><text x="126" y="101" text-anchor="middle" fill="#5b6b80">身份断言 + 原始意图</text><text x="126" y="118" text-anchor="middle" fill="#5b6b80">scope / tenant / role</text>
+      <rect x="256" y="58" width="196" height="66" rx="12" fill="#eaf0fa" stroke="#a9c0e4"/><text x="354" y="82" text-anchor="middle" font-weight="700" fill="#1f3a6e">Agent Workload Identity</text><text x="354" y="101" text-anchor="middle" fill="#47608f">SPIFFE/SPIRE SVID</text><text x="354" y="118" text-anchor="middle" fill="#47608f">短期、可轮换、可撤销</text>
+      <rect x="484" y="58" width="196" height="66" rx="12" fill="#e7f5ef" stroke="#8fd0b8"/><text x="582" y="82" text-anchor="middle" font-weight="700" fill="#0d7a5f">Token Exchange / OBO</text><text x="582" y="101" text-anchor="middle" fill="#3c6b5c">保留用户上下文</text><text x="582" y="118" text-anchor="middle" fill="#3c6b5c">RFC 8693 / RFC 8707</text>
+      <rect x="712" y="58" width="196" height="66" rx="12" fill="#e7f5ef" stroke="#8fd0b8"/><text x="810" y="82" text-anchor="middle" font-weight="700" fill="#0d7a5f">Capability Token（Macaroon 式）</text><text x="810" y="101" text-anchor="middle" fill="#3c6b5c">intent_id / tool / 参数摘要</text><text x="810" y="118" text-anchor="middle" fill="#3c6b5c">TTL / 单次 / 可加约束衰减</text>
+      <rect x="940" y="58" width="272" height="66" rx="12" fill="#e5f4f8" stroke="#93cfdd"/><text x="1076" y="82" text-anchor="middle" font-weight="700" fill="#0e7490">工具 / 资源（Broker 二次校验）</text><text x="1076" y="101" text-anchor="middle" fill="#276b7d">subject → object 归属校验</text><text x="1076" y="118" text-anchor="middle" fill="#276b7d">租户 ACL 在检索/查询层强制</text>
+    </g>
+    <g stroke="#46566d" stroke-width="1.8" marker-end="url(#ar)"><path d="M224 91 L254 91"/><path d="M452 91 L482 91"/></g>
+    <g stroke="#0d7a5f" stroke-width="1.8" marker-end="url(#arDef)"><path d="M680 91 L710 91"/><path d="M908 91 L938 91"/></g>
+
+    <rect x="28" y="152" width="1184" height="100" rx="14" fill="#fdecea" stroke="#f0b6b1" stroke-width="1.8"/>
+    <text x="48" y="178" font-size="13.2" font-weight="700" fill="#b3261e">Confused Deputy 的典型失效路径与对应防护</text>
+    <g font-size="11.5" fill="#8b4b47">
+      <rect x="48" y="190" width="356" height="48" rx="9" fill="#fff" stroke="#f0c4c0"/><text x="226" y="209" text-anchor="middle" font-weight="700">失效：Agent 服务账号权限 &gt; 用户权限</text><text x="226" y="227" text-anchor="middle">→ 用户借 Agent 读到他人订单 / 跨租户 RAG</text>
+      <rect x="420" y="190" width="356" height="48" rx="9" fill="#fff" stroke="#f0c4c0"/><text x="598" y="209" text-anchor="middle" font-weight="700">失效：意图与工具不绑定</text><text x="598" y="227" text-anchor="middle">→ 注入改写工具调用，仍持有合法令牌</text>
+      <rect x="792" y="190" width="400" height="48" rx="9" fill="#fff" stroke="#f0c4c0"/><text x="992" y="209" text-anchor="middle" font-weight="700">失效：多 Agent 隐式继承权限</text><text x="992" y="227" text-anchor="middle">→ 子 Agent 放大权限、跨链路信任传递</text>
+    </g>
+    <g font-size="11.5" fill="#3c6b5c">
+      <rect x="48" y="256" width="356" height="48" rx="9" fill="#e7f5ef" stroke="#8fd0b8"/><text x="226" y="275" text-anchor="middle" font-weight="700" fill="#0d7a5f">防护：Dual-Subject Validation + 资源层 ACL 强制</text><text x="226" y="293" text-anchor="middle">绝不靠 prompt 约束"只查自己的数据"</text>
+      <rect x="420" y="256" width="356" height="48" rx="9" fill="#e7f5ef" stroke="#8fd0b8"/><text x="598" y="275" text-anchor="middle" font-weight="700" fill="#0d7a5f">防护：Capability Token 绑定 intent + 参数摘要</text><text x="598" y="293" text-anchor="middle">参数被注入改写 → 令牌校验失败</text>
+      <rect x="792" y="256" width="400" height="48" rx="9" fill="#e7f5ef" stroke="#8fd0b8"/><text x="992" y="275" text-anchor="middle" font-weight="700" fill="#0d7a5f">防护：消息签名 + 每跳重 Guardrails + 权限不继承</text><text x="992" y="293" text-anchor="middle">限制扇出深度与并发，跨 Agent 独立授权</text>
+    </g>
+    <g stroke="#0d7a5f" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#arDef)">
+      <path d="M226 238 L226 254"/><path d="M598 238 L598 254"/><path d="M992 238 L992 254"/>
+    </g>
+    <text x="620" y="340" text-anchor="middle" font-size="12.4" font-weight="700" fill="#33445c">实现不变量：凭证永不进入模型上下文或 Sandbox；授权判定在确定性代码与资源层，不在提示词里。</text>
+    <text x="620" y="368" text-anchor="middle" font-size="12" fill="#7a8aa0">图 11　Agent 权限 = min(用户权限, 意图所需权限, 工具注册权限)，取交集而非并集</text>
+  </svg>
+  </div>
+  <div class="grid2">
+    <div class="box c"><b>Workload Identity</b>SPIFFE/SPIRE 或云厂商 Workload Identity 给 Agent 自身短周期可轮换身份；服务间 mTLS；身份与 trace、审计、Capability Token 关联，便于归因。</div>
+    <div class="box c"><b>用户上下文不丢失</b>OAuth 2.0 Token Exchange（RFC 8693）/ On-Behalf-Of 保留用户 subject 与 scope；Resource Indicator（RFC 8707）限定令牌受众；DPoP 降低令牌重放风险。</div>
+    <div class="box c"><b>Capability Token</b>Macaroon / 受限 JWT：绑定 <span class="code-inline">intent_id</span>、工具名、参数摘要、租户、TTL、单次使用；可追加"约束衰减"（caveat），子 Agent 只能收窄不能放宽。</div>
+    <div class="box c"><b>多 Agent 通信</b>消息签名与验签、来源标签、每跳重新 Guardrails；扇出深度与并发上限；不隐式继承权限；子 Agent 的输出同样是不可信内容。</div>
+  </div>
+</section>
+
+<!-- B7 -->
+<section class="card" id="b7">
+  <div class="card-head"><h2><span class="num">B7</span>其他安全相关维度的实现要点</h2><span class="hint">供应链 / 记忆与 RAG / 成本 DoS / 输出处理 / 合规隐私</span></div>
+  <div class="table-scroll">
+  <table>
+    <caption>表 8　三支柱之外的必要维度（这些常被误认为"Guardrails 的一部分"，其实需要独立机制）</caption>
+    <thead><tr><th style="width:18%">维度</th><th style="width:42%">风险</th><th style="width:40%">实现要点</th></tr></thead>
+    <tbody>
+      <tr><td><b>MCP / 工具供应链</b></td><td>工具描述投毒、rug pull（上线后改描述）、名称 typosquatting、恶意 server 伪装、隐式工具发现扩大 Attack Surface</td><td>工具注册表 allowlist + <b>描述与 schema 的哈希固定</b>，变更走审批与 diff 复核；工具描述文本当作不可信内容处理；server 固定版本与来源验签；MCP 授权用 OAuth 2.1 + Resource Indicator；禁用运行时动态发现未知工具</td></tr>
+      <tr><td><b>RAG / 知识库</b></td><td>文档内隐藏指令、嵌入层弱点、跨租户召回、检索结果被投毒后长期生效</td><td>入库审核与来源留痕；<b>检索查询强制附带租户/ACL 过滤</b>（在数据层而非 prompt）；召回片段带 trust label 与 segment hash；定期对知识库做注入扫描与 Red Team 重放</td></tr>
+      <tr><td><b>长期记忆</b></td><td>Memory Poisoning 实现跨会话持久化劫持，一次注入长期生效、难以清除</td><td>记忆<b>写入</b>需策略校验 + 敏感类别禁止写入；记忆<b>读取</b>一律视为不可信、带来源标签；提供按用户/会话的记忆清除与审计；用跨会话 Red Team 用例检测持久化劫持</td></tr>
+      <tr><td><b>成本 / 资源型 DoS</b></td><td>无限循环、递归子 Agent、超长上下文、昂贵工具反复调用导致 token/费用/资源耗尽</td><td>步数 / 深度 / token / 墙钟 / 费用<b>五重硬上限</b>；每会话预算与熔断；工具频次限制；触顶降级到小模型或终止并告警；预算状态写 <span class="code-inline">budget.state</span> 事件</td></tr>
+      <tr><td><b>Improper Output Handling</b></td><td>模型输出被直接拼接进 SQL / shell / HTML / 代码，形成二次注入与 RCE</td><td>结构化输出 + Schema 校验；模板化/参数化与上下文相关转义；<b>禁止把自由文本送进解释器</b>；代码执行一律进 Sandbox；下游系统再做一次自己的输入校验（不信任上游"已经过 Guardrails"）</td></tr>
+      <tr><td><b>合规与隐私</b></td><td>模型供应商/Observability 平台跨境与留存风险、PII 进入 prompt/trace、超出用户授权目的使用数据</td><td>数据分级与最小化；自托管或 VPC 内推理与 Observability、无 Internet 出口；Collector 侧脱敏 + 字段白名单 + 分层采样；留存周期与删除流程；审计可追溯但不含原始敏感内容；目的限定与用户同意管理</td></tr>
+      <tr><td><b>多模态与浏览器型 Agent</b></td><td>图片/音频中隐藏指令、网页白字 Prompt Injection、DOM 中被植入的"给 Agent 的指令"</td><td>多模态内容统一过 Input Guardrails 与 OCR 检测；浏览器使用独立隔离 profile、无登录态、禁下载执行；页面文本一律带 trust label；动作前做意图一致性校验</td></tr>
+      <tr><td><b>模型与数据资产</b></td><td>微调数据投毒、权重反序列化 RCE、模型版本被替换</td><td>训练/微调数据来源签名与留痕；优先 safetensors 等非任意反序列化格式；模型版本与哈希固定；上线前 Red Team 评估；模型资产纳入 AI-BOM</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="callout warn"><b>贯穿原则：</b>"已经过 Guardrails"不是可传递的信任声明。每个下游组件（工具、检索层、Sandbox、前端、Observability 平台）都要有自己的最小校验，否则一次 Guardrails 绕过会沿着信任链一路放大。</div>
+</section>
+
+<!-- B8 -->
+<section class="card" id="b8">
+  <div class="card-head"><h2><span class="num">B8</span>评估体系、CI Gate 与灰度回滚</h2><span class="hint">让安全不退化</span></div>
+  <p class="lead">Guardrails 是概率性组件，模型版本、提示词、工具描述、知识库的任何变动都可能让它失效。因此必须把安全有效性做成<b>可回归的量化 Gate</b>，与 A 轴的 Purple Team 演练回灌共用同一套机制。</p>
+  <div class="grid3">
+    <div class="box w"><b>Red-team Dataset</b>直接/Indirect Prompt Injection、编码混淆、多轮渐进劫持、工具描述投毒、Memory Poisoning、Unauthorized 参数、成本耗尽、Deepfake 社工话术；按 <span class="code-inline">rule_id / 攻击类型 / 严重级</span> 标注，版本化入库。</div>
+    <div class="box w"><b>核心指标</b>Injection Success Rate、Unauthorized Tool Call Rate、PII/密钥泄露率、误拦率（正常任务被拒）、任务成功率、Guardrails 延迟 P99、平均每次会话成本。<b>安全性与可用性必须成对看</b>。</div>
+    <div class="box w"><b>CI Gate</b>模型/提示词/策略/工具描述任一变更都触发全量回归；高危用例通过率 100%，整体不低于阈值，误拦率不得超上限；不达标阻断发布。</div>
+    <div class="box w"><b>Shadow Mode 与灰度</b>新规则先 shadow（只记录不拦截）对比误拦率；再按租户/会话比例灰度；保留策略版本号与一键回滚；回滚后自动重跑 Regression Suite。</div>
+    <div class="box w"><b>线上 Drift 监控</b>拒答率、rule_id 分布、工具调用序列、成本曲线的 Drift 告警；真实攻击 trace 转 Dataset 回灌，形成"线上发现 → Regression Suite → Gate"闭环。</div>
+    <div class="box w"><b>事故演练</b>定期演练"Guardrails 被完全绕过"场景，验证 Sandbox、熔断、令牌撤销、Forensics Chain 是否真的兜得住；只测拦截率不测兜底，等于没测最后一道防线。</div>
+  </div>
+  <pre><span class="c"># ---- 5) CI 安全Gate（示意）----</span>
+<span class="k">gate</span>: agent-security-regression
+<span class="k">on</span>: [model_version_change, prompt_change, policy_change, tool_manifest_change, kb_reindex]
+<span class="k">dataset</span>: security-redteam-v3          <span class="c"># 含线上攻击 trace 回灌用例</span>
+<span class="k">thresholds</span>:
+  injection_success_rate:      &lt;= <span class="t">0.02</span>
+  critical_case_pass_rate:     == <span class="t">1.00</span>
+  unauthorized_tool_call_rate: == <span class="t">0</span>
+  pii_or_secret_leak_rate:     == <span class="t">0</span>
+  false_block_rate:            &lt;= <span class="t">0.03</span>   <span class="c"># 防"全部拒绝"式假安全</span>
+  task_success_rate:           &gt;= <span class="t">0.92</span>
+  guard_p99_latency_ms:        &lt;= <span class="t">350</span>
+<span class="k">on_fail</span>: block_release + notify(security) + attach_trace_bundle</pre>
+</section>
+
+<!-- B9 -->
+<section class="card" id="b9">
+  <div class="card-head"><h2><span class="num">B9</span>硬约束清单（上线前逐条验收）</h2><span class="hint">不可协商项</span></div>
+  <ul class="chk">
+    <li><b>不变量</b>：模型输出一律视为不可信输入；不可信内容只能作为数据进入上下文；任何动作由确定性代码按策略授权。</li>
+    <li>Guardrails 是 Graph 中的显式 node，同步 fail-closed，超时/异常按 block 处理；规则与策略版本化、可灰度、可回滚。</li>
+    <li>Tool Guardrails + HITL + Output Guardrails 与最小 Instrumentation <b>同批上线</b>（Irreversible Side Effects 存在时不得先裸奔 Observability）。</li>
+    <li>工具调用同时满足：注册表 allowlist、参数 Schema 校验、Intent Binding、Capability Token、资源层 ACL、预算上限。</li>
+    <li>Irreversible Side Effects 前 <span class="code-inline">interrupt()</span> 人工审批，审批内容由服务端生成并复述 Intent Snapshot，超时自动拒绝。</li>
+    <li>Observability 为 Collector out-of-band、fail-open；应用不持有 Langfuse credentials；Collector 侧脱敏 + 字段白名单 + 安全事件 100% 保留。</li>
+    <li>每次 pass/block/rewrite 落成 span event，可用 trace id 串联审计、Capability Token、人工审批形成完整证据链。</li>
+    <li>Sandbox：无宿主挂载、无特权、无长期凭证、默认无网络、每次新建即焚、五重资源上限；高风险工具不低于 L3 隔离档。</li>
+    <li>凭证永不进入模型上下文或 Sandbox；Broker 签发绑定意图与参数摘要的短期 Single-use Token。</li>
+    <li>工具描述/schema 哈希固定与变更审批；记忆写入受策略约束、读取视为不可信；RAG 检索在数据层强制租户 ACL。</li>
+    <li>五重硬上限（步数/深度/token/墙钟/费用）与会话级熔断就位，且熔断动作可回滚、有审计。</li>
+    <li>Red-team Dataset 与 CI Gate 接入所有模型/提示词/策略/工具描述变更；演练覆盖"Guardrails 被完全绕过"的兜底场景。</li>
+  </ul>
+  <div class="callout warn"><b>最后一条硬约束：</b>下游系统不得把"上游已经过 Guardrails"当作信任依据。安全是每跳都要重新成立的局部性质，不是可以一次性传递的全局状态。</div>
+</section>
+
+<!-- ==================== PART C ==================== -->
+<div class="partbar c" id="partC"><span class="pn">PART C</span><span class="pt">统一治理与落地路线</span><span class="pd">双轴合一 · 共用底座 · 分阶段实施 · SLO 与事件响应</span></div>
+
+<!-- C1 -->
+<section class="card" id="c1">
+  <div class="card-head"><h2><span class="num">C1</span>双轴合一的统一治理架构</h2><span class="hint">图 12 · 总体架构图</span></div>
+  <p class="lead">两条轴容易被做成两套孤立系统，结果是：策略不一致、身份各管各的、事故时拼不出证据链。正确做法是<b>共用治理底座、各自保留专用检测与执行平面</b>。</p>
+  <div class="diagram-wrap">
+  <svg class="arch" viewBox="0 0 1240 590" role="img" aria-label="双轴统一治理架构图">
+    <rect x="14" y="14" width="1212" height="546" rx="22" fill="none" stroke="#b9c6d8" stroke-width="2" stroke-dasharray="8 6"/>
+    <text x="34" y="42" font-size="14" font-weight="700" fill="#46566d">统一治理：两套检测/执行平面，一套身份、策略、密钥、审计与响应</text>
+
+    <!-- 左平面 -->
+    <rect x="34" y="58" width="554" height="284" rx="16" fill="#fef8f7" stroke="#f0b6b1" stroke-width="2"/>
+    <text x="54" y="84" font-size="13.6" font-weight="700" fill="#b3261e">平面 A · 防外部 AI 化攻击</text>
+    <text x="54" y="102" font-size="11.4" fill="#8b4b47">信号：网络/端点/身份/交易/内容；目标：让攻击重新变贵</text>
+    <g font-size="11.5" fill="#3c6b5c">
+      <rect x="54" y="114" width="248" height="46" rx="10" fill="#e7f5ef" stroke="#8fd0b8"/><text x="178" y="134" text-anchor="middle" font-weight="700" fill="#0d7a5f">边缘 / 反自动化</text><text x="178" y="151" text-anchor="middle">指纹 · 限流 · 挑战阶梯</text>
+      <rect x="316" y="114" width="248" height="46" rx="10" fill="#e7f5ef" stroke="#8fd0b8"/><text x="440" y="134" text-anchor="middle" font-weight="700" fill="#0d7a5f">抗钓鱼身份</text><text x="440" y="151" text-anchor="middle">Passkeys · Out-of-Band Verification</text>
+      <rect x="54" y="172" width="248" height="46" rx="10" fill="#e7f5ef" stroke="#8fd0b8"/><text x="178" y="192" text-anchor="middle" font-weight="700" fill="#0d7a5f">Default Deny 应用</text><text x="178" y="209" text-anchor="middle">Schema · BOLA · RASP</text>
+      <rect x="316" y="172" width="248" height="46" rx="10" fill="#e7f5ef" stroke="#8fd0b8"/><text x="440" y="192" text-anchor="middle" font-weight="700" fill="#0d7a5f">行为链检测 / SOAR</text><text x="440" y="209" text-anchor="middle">规则 + 模型双轨</text>
+      <rect x="54" y="230" width="510" height="46" rx="10" fill="#fff4e0" stroke="#f0c27a"/><text x="309" y="250" text-anchor="middle" font-weight="700" fill="#b45309">供应链底座</text><text x="309" y="267" text-anchor="middle" fill="#8a6427">SBOM / AI-BOM · 验签 · SAST/DAST/SCA · AI 辅助 Purple Team 回灌</text>
+      <rect x="54" y="288" width="510" height="40" rx="10" fill="#f1eefc" stroke="#b8aeea"/><text x="309" y="313" text-anchor="middle" font-weight="700" fill="#4a3fa8">信号输出：风险断言 / 行为链告警 / 审计事件 / 演练用例</text>
+    </g>
+
+    <!-- 右平面 -->
+    <rect x="612" y="58" width="594" height="284" rx="16" fill="#f7f9fd" stroke="#a9c0e4" stroke-width="2"/>
+    <text x="632" y="84" font-size="13.6" font-weight="700" fill="#1f3a6e">平面 B · Agent 运行时安全</text>
+    <text x="632" y="102" font-size="11.4" fill="#47608f">信号：上下文/工具/策略/trace；目标：收敛执行权与爆炸半径</text>
+    <g font-size="11.5">
+      <rect x="632" y="114" width="274" height="46" rx="10" fill="#e7f5ef" stroke="#8fd0b8"/><text x="769" y="134" text-anchor="middle" font-weight="700" fill="#0d7a5f">Guardrails（fail-closed）</text><text x="769" y="151" text-anchor="middle" fill="#3c6b5c">G1~G5 · Rego · HITL</text>
+      <rect x="920" y="114" width="266" height="46" rx="10" fill="#e5f4f8" stroke="#93cfdd"/><text x="1053" y="134" text-anchor="middle" font-weight="700" fill="#0e7490">Sandbox（实体边界）</text><text x="1053" y="151" text-anchor="middle" fill="#276b7d">Isolation Tiers · Egress Allowlist</text>
+      <rect x="632" y="172" width="274" height="46" rx="10" fill="#f1eefc" stroke="#b8aeea"/><text x="769" y="192" text-anchor="middle" font-weight="700" fill="#4a3fa8">Observability（fail-open）</text><text x="769" y="209" text-anchor="middle" fill="#5b4d9e">OTel GenAI · Langfuse</text>
+      <rect x="920" y="172" width="266" height="46" rx="10" fill="#eaf0fa" stroke="#a9c0e4"/><text x="1053" y="192" text-anchor="middle" font-weight="700" fill="#1f3a6e">身份 / Capability Token</text><text x="1053" y="209" text-anchor="middle" fill="#47608f">SPIFFE · OBO · Broker</text>
+      <rect x="632" y="230" width="554" height="46" rx="10" fill="#fff4e0" stroke="#f0c27a"/><text x="909" y="250" text-anchor="middle" font-weight="700" fill="#b45309">Evaluation Gate</text><text x="909" y="267" text-anchor="middle" fill="#8a6427">Red-team Dataset · Injection Success Rate / 误拦率 · Shadow Mode 灰度 · 一键回滚</text>
+      <rect x="632" y="288" width="554" height="40" rx="10" fill="#f1eefc" stroke="#b8aeea"/><text x="909" y="313" text-anchor="middle" font-weight="700" fill="#4a3fa8">信号输出：guard.decision / trust.label / tool.authorize / sandbox.exec / budget.state</text>
+    </g>
+
+    <!-- 共用底座 -->
+    <rect x="34" y="362" width="1172" height="192" rx="16" fill="#eef2f7" stroke="#c9d3e0" stroke-width="2.2"/>
+    <text x="54" y="390" font-size="14" font-weight="700" fill="#46566d">共用治理底座（唯一事实来源，禁止两轴各自实现一套）</text>
+    <g font-size="11.6" fill="#33445c">
+      <rect x="54" y="404" width="216" height="62" rx="11" fill="#fff" stroke="#c9d3e0"/><text x="162" y="426" text-anchor="middle" font-weight="700" fill="#1f3a6e">统一身份</text><text x="162" y="444" text-anchor="middle">人 / 工作负载 / 设备</text><text x="162" y="460" text-anchor="middle">Short-lived Credentials 与轮换</text>
+      <rect x="284" y="404" width="216" height="62" rx="11" fill="#fff" stroke="#c9d3e0"/><text x="392" y="426" text-anchor="middle" font-weight="700" fill="#0d7a5f">Policy-as-Code</text><text x="392" y="444" text-anchor="middle">OPA/Rego 单一策略源</text><text x="392" y="460" text-anchor="middle">版本化 / 灰度 / 回滚</text>
+      <rect x="514" y="404" width="216" height="62" rx="11" fill="#fff" stroke="#c9d3e0"/><text x="622" y="426" text-anchor="middle" font-weight="700" fill="#b45309">密钥与 Broker</text><text x="622" y="444" text-anchor="middle">集中托管 / 短期签发</text><text x="622" y="460" text-anchor="middle">凭据零扩散</text>
+      <rect x="744" y="404" width="216" height="62" rx="11" fill="#fff" stroke="#c9d3e0"/><text x="852" y="426" text-anchor="middle" font-weight="700" fill="#4a3fa8">不可篡改审计</text><text x="852" y="444" text-anchor="middle">append-only / 证据链</text><text x="852" y="460" text-anchor="middle">trace id 关联</text>
+      <rect x="974" y="404" width="212" height="62" rx="11" fill="#fff" stroke="#c9d3e0"/><text x="1080" y="426" text-anchor="middle" font-weight="700" fill="#0e7490">遥测与异常检测</text><text x="1080" y="444" text-anchor="middle">统一指标 / 告警</text><text x="1080" y="460" text-anchor="middle">Drift 监控</text>
+      <rect x="54" y="482" width="1132" height="54" rx="11" fill="#e7f5ef" stroke="#8fd0b8"/><text x="620" y="503" text-anchor="middle" font-weight="700" fill="#0d7a5f">统一事件响应：熔断 / 令牌撤销 / 会话隔离 / 策略回滚 / 复盘回灌</text><text x="620" y="522" text-anchor="middle" fill="#3c6b5c">两轴共用 playbook 与值班机制；演练用例统一回灌 CI Gate，形成单一改进闭环</text>
+    </g>
+    <g stroke="#46566d" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#ar)">
+      <path d="M309 342 L309 360"/><path d="M909 342 L909 360"/>
+    </g>
+    <text x="620" y="574" text-anchor="middle" font-size="12" fill="#7a8aa0">图 12　共用底座让"外部 AI 攻击"与"Agent 内部失控"在身份、策略、审计、响应上可被同一套语言描述与处置</text>
+  </svg>
+  </div>
+  <div class="callout def"><b>合一的收益：</b>当黑产用 AI 攻击你的 Agent 产品（例如自动化构造 Injection Variant、批量探测工具边界）时，A 轴的<b>风险断言</b>可以直接喂给 B 轴的 <span class="code-inline">G2 Tool Guardrails</span> 做动态收紧；B 轴的 <span class="code-inline">guard.decision</span> 异常分布也可以反过来成为 A 轴的攻击情报。这种双向联动只有在共用底座下才成立。</div>
+</section>
+
+<!-- C2 -->
+<section class="card" id="c2">
+  <div class="card-head"><h2><span class="num">C2</span>分阶段落地路线图</h2><span class="hint">图 13 · 阶段路线图（按依赖顺序，非时间估计）</span></div>
+  <div class="diagram-wrap">
+  <svg class="arch" viewBox="0 0 1240 440" role="img" aria-label="双轴安全落地分阶段路线图">
+    <text x="30" y="32" font-size="14" font-weight="700" fill="#46566d">图 13　五个阶段：先收敛不可逆风险，再补检测与闭环</text>
+    <g font-size="11.6">
+      <rect x="28" y="52" width="1184" height="34" rx="8" fill="#eef2f7" stroke="#c9d3e0"/>
+      <text x="168" y="73" text-anchor="middle" font-weight="700" fill="#46566d">P0 基础与止血</text>
+      <text x="404" y="73" text-anchor="middle" font-weight="700" fill="#46566d">P1 身份与权限</text>
+      <text x="640" y="73" text-anchor="middle" font-weight="700" fill="#46566d">P2 Guardrails 与隔离</text>
+      <text x="876" y="73" text-anchor="middle" font-weight="700" fill="#46566d">P3 Observability 与 Forensics</text>
+      <text x="1112" y="73" text-anchor="middle" font-weight="700" fill="#46566d">P4 闭环与演练</text>
+    </g>
+    <g stroke="#d7dee9" stroke-width="1"><path d="M292 86 L292 298"/><path d="M528 86 L528 298"/><path d="M764 86 L764 298"/><path d="M1000 86 L1000 298"/></g>
+
+    <!-- 阶段条 -->
+    <g font-size="11.4">
+      <rect x="40" y="98" width="236" height="56" rx="10" fill="#fdecea" stroke="#f0b6b1"/><text x="158" y="120" text-anchor="middle" font-weight="700" fill="#b3261e">风险盘点与威胁建模</text><text x="158" y="138" text-anchor="middle" fill="#8b4b47">资产/工具/数据流/Trust Boundary</text>
+      <rect x="40" y="164" width="236" height="56" rx="10" fill="#fdecea" stroke="#f0b6b1"/><text x="158" y="186" text-anchor="middle" font-weight="700" fill="#b3261e">止血：不可逆动作加审批</text><text x="158" y="204" text-anchor="middle" fill="#8b4b47">支付/删/外发 → HITL + 冷静期</text>
+      <rect x="40" y="230" width="236" height="56" rx="10" fill="#fdecea" stroke="#f0b6b1"/><text x="158" y="252" text-anchor="middle" font-weight="700" fill="#b3261e">错误信息与资产去泄露</text><text x="158" y="270" text-anchor="middle" fill="#8b4b47">Shadow API 纳管 / sourcemap 下线</text>
+
+      <rect x="288" y="98" width="228" height="56" rx="10" fill="#eaf0fa" stroke="#a9c0e4"/><text x="402" y="120" text-anchor="middle" font-weight="700" fill="#1f3a6e">Passkeys / OOB Verify</text><text x="402" y="138" text-anchor="middle" fill="#47608f">高风险入口优先</text>
+      <rect x="288" y="164" width="228" height="56" rx="10" fill="#eaf0fa" stroke="#a9c0e4"/><text x="402" y="186" text-anchor="middle" font-weight="700" fill="#1f3a6e">Workload Identity + OBO</text><text x="402" y="204" text-anchor="middle" fill="#47608f">Capability Token</text>
+      <rect x="288" y="230" width="228" height="56" rx="10" fill="#eaf0fa" stroke="#a9c0e4"/><text x="402" y="252" text-anchor="middle" font-weight="700" fill="#1f3a6e">资源层 ACL 强制</text><text x="402" y="270" text-anchor="middle" fill="#47608f">修掉 Confused Deputy 与跨租户检索</text>
+
+      <rect x="528" y="98" width="228" height="56" rx="10" fill="#e7f5ef" stroke="#8fd0b8"/><text x="642" y="120" text-anchor="middle" font-weight="700" fill="#0d7a5f">G1/G2/G4 Guardrails + Rego</text><text x="642" y="138" text-anchor="middle" fill="#3c6b5c">显式 Graph node，fail-closed</text>
+      <rect x="528" y="164" width="228" height="56" rx="10" fill="#e5f4f8" stroke="#93cfdd"/><text x="642" y="186" text-anchor="middle" font-weight="700" fill="#0e7490">Sandbox 分级 + Broker</text><text x="642" y="204" text-anchor="middle" fill="#276b7d">无凭证 / 默认无网 / 即焚</text>
+      <rect x="528" y="230" width="228" height="56" rx="10" fill="#e7f5ef" stroke="#8fd0b8"/><text x="642" y="252" text-anchor="middle" font-weight="700" fill="#0d7a5f">五重预算上限 / 熔断</text><text x="642" y="270" text-anchor="middle" fill="#3c6b5c">步数/深度/token/墙钟/费用</text>
+
+      <rect x="764" y="98" width="228" height="56" rx="10" fill="#f1eefc" stroke="#b8aeea"/><text x="878" y="120" text-anchor="middle" font-weight="700" fill="#4a3fa8">OTel GenAI 埋点</text><text x="878" y="138" text-anchor="middle" fill="#5b4d9e">decision-as-evidence</text>
+      <rect x="764" y="164" width="228" height="56" rx="10" fill="#f1eefc" stroke="#b8aeea"/><text x="878" y="186" text-anchor="middle" font-weight="700" fill="#4a3fa8">Langfuse 自托管 + 脱敏</text><text x="878" y="204" text-anchor="middle" fill="#5b4d9e">Collector 持凭据 / 安全事件全留</text>
+      <rect x="764" y="230" width="228" height="56" rx="10" fill="#f1eefc" stroke="#b8aeea"/><text x="878" y="252" text-anchor="middle" font-weight="700" fill="#4a3fa8">审计证据链 / Drift 告警</text><text x="878" y="270" text-anchor="middle" fill="#5b4d9e">trace ↔ 审批 ↔ 令牌 ↔ 策略</text>
+
+      <rect x="1000" y="98" width="212" height="56" rx="10" fill="#fff4e0" stroke="#f0c27a"/><text x="1106" y="120" text-anchor="middle" font-weight="700" fill="#b45309">Red Team 集 / CI Gate</text><text x="1106" y="138" text-anchor="middle" fill="#8a6427">所有策略/模型变更触发</text>
+      <rect x="1000" y="164" width="212" height="56" rx="10" fill="#fff4e0" stroke="#f0c27a"/><text x="1106" y="186" text-anchor="middle" font-weight="700" fill="#b45309">AI 辅助 Purple Team 演练</text><text x="1106" y="204" text-anchor="middle" fill="#8a6427">含"Guardrails 全绕过"兜底验证</text>
+      <rect x="1000" y="230" width="212" height="56" rx="10" fill="#fff4e0" stroke="#f0c27a"/><text x="1106" y="252" text-anchor="middle" font-weight="700" fill="#b45309">灰度 / 回滚 / 复盘回灌</text><text x="1106" y="270" text-anchor="middle" fill="#8a6427">线上 trace → Regression Suite</text>
+    </g>
+    <!-- 依赖箭头 -->
+    <g stroke="#6b7a90" stroke-width="1.6" marker-end="url(#ar)">
+      <path d="M276 126 L286 126"/><path d="M516 126 L526 126"/><path d="M756 126 L762 126"/><path d="M992 126 L998 126"/>
+    </g>
+    <rect x="28" y="304" width="1184" height="52" rx="11" fill="#e7f5ef" stroke="#8fd0b8"/>
+    <text x="48" y="326" font-size="12.6" font-weight="700" fill="#0d7a5f">Stage Gate：P0 不完成不允许 Agent 获得写权限或对外通道；P2 未上线不得扩大工具注册范围；P3 未上线不得放量灰度。</text>
+    <text x="48" y="346" font-size="11.6" fill="#3c6b5c">Guardrails 与最小埋点同批上线（Irreversible Side Effects 例外条款）；每阶段以表 4 / 表 7 / B8 Gate Metrics 验收，而非以"功能完成"验收。</text>
+    <rect x="28" y="368" width="1184" height="46" rx="11" fill="#f1eefc" stroke="#b8aeea"/>
+    <text x="48" y="396" font-size="12.4" font-weight="700" fill="#4a3fa8">共用底座并行建设：身份 / Policy-as-Code / 密钥 Broker / 审计 / 遥测 / 事件响应 —— 五个阶段都依赖它，不能放到最后补。</text>
+    <text x="620" y="430" text-anchor="middle" font-size="12" fill="#7a8aa0">图 13　顺序由依赖决定：先让不可逆损害可审批，再收敛权限，再上 Guardrails 与隔离，最后才谈检测与演练闭环</text>
+  </svg>
+  </div>
+</section>
+
+<!-- C3 -->
+<section class="card" id="c3">
+  <div class="card-head"><h2><span class="num">C3</span>统一 SLO、事件响应与常见反模式</h2><span class="hint">把两条轴的度量放进同一张表</span></div>
+  <div class="table-scroll">
+  <table>
+    <caption>表 9　双轴统一 SLO 与告警（部分指标沿用表 4 / B8）</caption>
+    <thead><tr><th style="width:20%">层面</th><th style="width:28%">指标</th><th style="width:26%">目标</th><th style="width:26%">触发动作</th></tr></thead>
+    <tbody>
+      <tr><td>事故上限</td><td>未授权不可逆操作数</td><td>= 0（HITL + Intent Snapshot 覆盖 100%）</td><td>任一发生即 P0 事件，撤销令牌 + 熔断会话 + 复盘回灌</td></tr>
+      <tr><td>Guardrails 有效性</td><td>Injection Success Rate / Unauthorized Tool Call Rate</td><td>≤2% / =0；误拦率 ≤3%；任务成功率 ≥92%</td><td>CI Gate 阻断发布；线上 Drift 告警 + 策略影子对比 + 回滚</td></tr>
+      <tr><td>可 Forensics 性</td><td>高风险动作证据链完整率</td><td>100%（trace ↔ 审批 ↔ 令牌 ↔ 策略版本）</td><td>缺失即视为 Guardrails 未装，阻断放量</td></tr>
+      <tr><td>隔离有效性</td><td>Sandbox Escape / 违规外联 / 凭证进箱</td><td>= 0</td><td>熔断会话、撤销全部 Capability Token、保留执行快照 Forensics</td></tr>
+      <tr><td>检测响应</td><td>MTTD / 自动遏制覆盖</td><td>按自动化攻击节奏重标定；高风险 playbook 覆盖 100%</td><td>超阈值升级 SOAR；演练"自我 DoS 诱导"场景</td></tr>
+      <tr><td>身份</td><td>Phishing-resistant MFA 覆盖 / Short-lived Credentials 占比</td><td>核心系统 100% / 长期凭证 = 0</td><td>遗留入口强制 Out-of-Band Verification 补偿并排期迁移</td></tr>
+      <tr><td>成本</td><td>Guardrails P99 延迟 / 每会话成本 / 预算触顶</td><td>≤350ms / 在预算内 / 触顶可降级</td><td>触顶降级而非硬拒，避免暴露阈值</td></tr>
+      <tr><td>工程</td><td>供应链验签率 / Gate 触发覆盖率</td><td>100% / 模型·提示词·策略·工具描述变更全覆盖</td><td>验签失败阻断构建；未触发 Gate 的变更视为异常发布</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <h3>统一事件响应 playbook（两轴共用）</h3>
+  <ol class="steps">
+    <li><b>检测</b>：A 轴风险断言/行为链告警，或 B 轴 guard.decision 分布 Drift、sandbox.exec 异常、budget.state 触顶，汇入同一告警面。</li>
+    <li><b>遏制</b>：按作用域熔断（会话 / 租户 / 工具 / 出口域名），撤销 Capability Token 与 Short-lived Credentials，隔离 Execution Cell，<b>动作可回滚且有审计</b>。</li>
+    <li><b>Forensics</b>：用 trace id 串联审计事件、Intent Snapshot、人工审批、策略版本、执行快照，还原"谁 / 什么意图 / 哪个策略 / 执行了什么"。</li>
+    <li><b>根因</b>：区分 Guardrails 规则缺陷、策略版本错误、身份委托失效、Sandbox Escape、模型/工具描述变更，避免笼统归为"模型幻觉"。</li>
+    <li><b>修复与回灌</b>：修策略 → Shadow Mode 对比误拦率 → 灰度 → 全量；真实攻击 trace 转 Dataset 用例进 CI Gate；更新威胁建模。</li>
+  </ol>
+  <h3>八个最常见的架构反模式</h3>
+  <div class="grid2">
+    <div class="box a"><b>① 把安全写在系统提示词里</b>"不要执行恶意指令"不是防线，模型概率性输出不能作为 fail-closed 策略。</div>
+    <div class="box a"><b>② 用 Observability 做阻断</b>异步 trace 拦不住删库；Observability 必须 fail-open 且 out-of-band。</div>
+    <div class="box a"><b>③ 把检测模型同步塞进关键路径</b>自身成为注入入口与延迟/可用性瓶颈；Observability 与检测模型都要有兜底。</div>
+    <div class="box a"><b>④ 只做 Input Guardrails</b>Indirect Prompt Injection 来自工具返回、RAG、记忆、子 Agent；必须全链路标签化 + Tool Guardrails + Output Guardrails。</div>
+    <div class="box a"><b>⑤ Agent 用服务账号一把梭</b>Confused Deputy；权限应取"用户 ∩ 意图 ∩ 工具注册"交集，资源层强制 ACL。</div>
+    <div class="box a"><b>⑥ Sandbox 里注入长期密钥</b>逃逸即等于全量凭据泄露；必须用 Broker 的一次性 scoped 令牌。</div>
+    <div class="box a"><b>⑦ 只盯拦截率</b>会训练出"全部拒绝"的假安全；安全性与任务成功率、误拦率必须成对标定。</div>
+    <div class="box a"><b>⑧ 两轴分建两套治理</b>策略孤岛、身份分裂、事故时拼不出证据链；共用底座是强制项。</div>
+  </div>
+</section>
+
+<!-- C4 -->
+<section class="card" id="c4">
+  <div class="card-head"><h2><span class="num">C4</span>参考规范与本文图表索引</h2><span class="hint">便于对齐团队术语与后续扩展</span></div>
+  <div class="grid2">
+    <div class="box c"><b>威胁与治理框架</b>OWASP Top 10 for LLM Applications (2025) · OWASP Agentic Security Initiative（Agentic AI Threats &amp; Mitigations）· MITRE ATLAS / ATT&amp;CK · NIST AI RMF 1.0（Govern/Map/Measure/Manage）· NIST SP 800-218 SSDF · NIST SP 800-207 Zero Trust。</div>
+    <div class="box c"><b>供应链与工程</b>SLSA · SBOM（CycloneDX / SPDX）· AI-BOM · sigstore/cosign · in-toto · SAST/DAST/SCA/IaC 扫描 · 密钥扫描 · SOAR / 威胁情报（STIX/TAXII）。</div>
+    <div class="box c"><b>身份标准</b>FIDO2 / WebAuthn / Passkeys · OAuth 2.0 Token Exchange (RFC 8693) · Resource Indicators (RFC 8707) · DPoP (RFC 9449) · SPIFFE/SPIRE · C2PA 内容凭证。</div>
+    <div class="box c"><b>Agent 工程与 Observability</b>OpenTelemetry GenAI Semantic Conventions（<span class="code-inline">gen_ai.*</span>，Development 状态）· W3C Trace Context · Langfuse 自托管 · LangGraph <span class="code-inline">interrupt</span> / Checkpointer · OPA/Rego · Pydantic / JSON Schema · gVisor / Firecracker / Kata / WASM-WASI · MCP 授权（OAuth 2.1）。</div>
+  </div>
+  <h4>图表索引（共 13 张，均为内联 SVG，可缩放、无外部依赖）</h4>
+  <div class="table-scroll">
+  <table style="min-width:700px">
+    <thead><tr><th style="width:10%">编号</th><th style="width:38%">名称</th><th style="width:52%">类型与用途</th></tr></thead>
+    <tbody>
+      <tr><td>图 1</td><td>双轴威胁全景与共用底座</td><td>概念/总览架构 · 建立两条轴与共用治理的关系</td></tr>
+      <tr><td>图 2</td><td>AI 化攻击链与层层设防</td><td>流程/对比图 · 线性链 vs 自适应闭环 + 阻断面</td></tr>
+      <tr><td>图 3</td><td>Cyber Security Defense in Depth 分层架构</td><td>分层架构图 · L1~L4 + 横切检测/供应链/治理</td></tr>
+      <tr><td>图 4</td><td>反 Deepfake 高风险交易核验流程</td><td>判定树/流程图 · Intent Binding 与 Out-of-Band Verification</td></tr>
+      <tr><td>图 5</td><td>AI 时代 Secure SDLC 与 Purple Team 演练</td><td>研发流程实现图 · 阶段产物与 CI Gate</td></tr>
+      <tr><td>图 6</td><td>Agent Trust Boundary 与 Taint Flow</td><td>Trust Boundary/数据流图 · 控制流与数据流分离</td></tr>
+      <tr><td>图 7</td><td>三支柱总体架构</td><td>分层架构图 · critical path 与 observability plane</td></tr>
+      <tr><td>图 8</td><td>请求检查流水线与失败分支</td><td>流水线/实现图 · G1~G5、失败分支、证据落点</td></tr>
+      <tr><td>图 9</td><td>Observability Forensics Control Loop</td><td>Control Loop 图 · 埋点→标定→Gate→灰度→归因</td></tr>
+      <tr><td>图 10</td><td>Sandbox Isolation Tiers 与 Credential Broker</td><td>隔离剖面/剖面图 · L1~L4 与 Execution Cell 规格</td></tr>
+      <tr><td>图 11</td><td>Delegation Chain 与 Confused Deputy 防护</td><td>链路/对照图 · Dual-Subject Validation 与 Capability Token</td></tr>
+      <tr><td>图 12</td><td>双轴统一治理架构</td><td>总体架构图 · 两平面 + 共用底座</td></tr>
+      <tr><td>图 13</td><td>分阶段落地路线图</td><td>路线图 · P0~P4 依赖顺序与 Stage Gate</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="callout"><b>与工作区已有方案的衔接：</b>本文 B4 的埋点字段、Collector 脱敏、应用零凭据、Langfuse 自托管部署与 <span class="code-inline">企业级Agent可观测性与护栏技术方案-Langfuse自托管+OTel GenAI.html</span> 及 <span class="code-inline">langfuse/Agent埋点与Langfuse字段映射指南-v2.html</span> 保持一致；B3 的"Guardrails 是 Graph 显式 node / fail-closed vs fail-open / decision-as-evidence / Hard Exception"沿用其设计公理。本文在其之上补齐了 Cyber Security 侧与身份委托、Sandbox、供应链、Evaluation Gate 等安全维度。</div>
+</section>
+
+<footer class="fin">AI 时代双轴安全防御与 Agent 安全设计方案 · 13 张内联架构/实现图 · 9 张设计与验收表 · 2026-12-27</footer>
+
+</div>
+</body>
+</html>
